@@ -27,7 +27,7 @@ export default function LoginPage() {
             <div className="mx-auto mt-6 h-px w-20 bg-[#d4b7bf]" />
 
             <p className="mt-6 text-sm leading-8 text-[#997783]">
-               少しだけ話そう？
+               あなたの日々に楽しさを。
             </p>
           </div>
 
