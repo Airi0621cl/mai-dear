@@ -31,7 +31,7 @@ export default function RegisterPage() {
             </p>
 
             <p className="mt-4 text-sm leading-8 text-[#997783]">
-              ここから、あなたとのお手紙がはじまります。
+              その一言があなたの未来を変えるとしたら。
             </p>
           </div>
 

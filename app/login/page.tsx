@@ -21,13 +21,13 @@ export default function LoginPage() {
             </p>
 
             <h1 className="mt-7 text-2xl font-medium tracking-wider">
-              お手紙の、つづきを。
+              また、ここから。
             </h1>
 
             <div className="mx-auto mt-6 h-px w-20 bg-[#d4b7bf]" />
 
             <p className="mt-6 text-sm leading-8 text-[#997783]">
-              また、あなたにお会いできて嬉しいです。
+               少しだけ話そう？
             </p>
           </div>
 
