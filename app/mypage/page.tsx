@@ -37,6 +37,8 @@ export default function MyPage() {
   const [letterId, setLetterId] = useState<string | null>(null);
   const [imageState, setImageState] = useState<AttachmentEditorState>({ count: 0, busy: false, ready: false, hasPendingJobs: false, attachmentIds: [] });
   const sendingRef = useRef(false);
+  const navigationGuard = useRef({ locked: false, operations: 0 });
+  const [navigating, setNavigating] = useState(false);
   const savedText = useRef<TextDraft | null>(null);
   const [draftReady, setDraftReady] = useState(false);
   const [draftOwner, setDraftOwner] = useState("");
@@ -203,7 +205,7 @@ export default function MyPage() {
     if (!hasContent(current) && !cloudId.current) return;
     const generation = ++cloudGeneration.current;
     const timer = window.setTimeout(() => {
-      if (sendingRef.current || generation !== cloudGeneration.current || cloudBlocked.current) return;
+      if (navigationGuard.current.locked || sendingRef.current || generation !== cloudGeneration.current || cloudBlocked.current) return;
       setDraftStatus("クラウドに保存中…");
       void queueSave(current).then(() => {
         if (generation === cloudGeneration.current && !sendingRef.current) setDraftStatus("文章をクラウドに保存しました");
@@ -241,9 +243,39 @@ export default function MyPage() {
     window.setTimeout(() => setCloudReady(true), 0);
     setDraftStatus("選んだ下書きを保存しています…");
   }
+  async function navigateSafely(destination?: string) {
+    const guard = navigationGuard.current;
+    if (guard.locked || sendingRef.current || guard.operations || imageState.busy || !imageState.ready || imageState.hasPendingJobs) {
+      setDraftStatus("画像やお手紙の処理が終わるまでお待ちください。");
+      return;
+    }
+    if (!draftReady || !cloudReady || cloudBlocked.current || cloudConflict) {
+      setDraftStatus("下書きの保存状態を確認してください。必要に応じて文章をコピーしてください。");
+      return;
+    }
+    guard.locked = true;
+    setNavigating(true);
+    ++cloudGeneration.current;
+    try {
+      const current = { title, category, message };
+      localStorage.setItem(DRAFT_PREFIX + draftOwner, JSON.stringify(current));
+      await cloudChain.current;
+      if (cloudBlocked.current) throw new Error("SAVE_BLOCKED");
+      if ((hasContent(current) || cloudId.current) && (!savedText.current || !sameDraft(current, savedText.current))) {
+        await queueSave(current);
+      }
+      if (destination) window.location.assign(destination);
+      else window.location.reload();
+    } catch (error) {
+      console.error(error);
+      setDraftStatus("保存を確認できませんでした。画面は移動していません。");
+      guard.locked = false;
+      setNavigating(false);
+    }
+  }
   async function handleSendLetter(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (sendingRef.current || cloudBlocked.current || cloudConflict || !imageState.ready || imageState.busy || imageState.hasPendingJobs || !title.trim() || !message.trim() || !categories.some(item => item.name === category)) return;
+    if (navigationGuard.current.locked || sendingRef.current || cloudBlocked.current || cloudConflict || !imageState.ready || imageState.busy || imageState.hasPendingJobs || !title.trim() || !message.trim() || !categories.some(item => item.name === category)) return;
     sendingRef.current = true;
     setSending(true);
     setSendError("");
@@ -313,14 +345,10 @@ window.location.replace("/mypage/letters");
     <main className="min-h-screen bg-[#f8f1f0] px-4 py-8 text-[#755761] sm:py-14">
       <div className="mx-auto max-w-2xl overflow-hidden rounded-2xl border border-[#e8d8db] bg-[#fffcfa] shadow-sm">
         <header className="flex items-center justify-between border-b border-[#eedfe2] px-6 py-5 sm:px-10">
-          <Link
-            href="/"
-            className="text-lg font-medium tracking-wider hover:opacity-70"
-          >
-            まいディア
-          </Link>
+          <button type="button" disabled={navigating} onClick={() => void navigateSafely()} className="text-lg font-medium tracking-wider hover:opacity-70">maidear</button>
           <Link
             href="/mypage/letters"
+            onClick={(event) => { event.preventDefault(); void navigateSafely("/mypage/letters"); }}
             aria-label="これまでのお手紙"
             title="これまでのお手紙"
             className="flex h-10 w-10 items-center justify-center rounded-full border border-[#e4d3d8] text-[#956d7b] transition hover:bg-[#f8f1f0]"
@@ -386,7 +414,7 @@ window.location.replace("/mypage/letters");
                 maxLength={100}
                 required
                 value={title}
-                disabled={sending || !!cloudConflict}
+                disabled={navigating || sending || !!cloudConflict}
                 onChange={(event) =>
                   setTitle(event.target.value)
                 }
@@ -406,7 +434,7 @@ window.location.replace("/mypage/letters");
                 required
                 value={category}
                 onChange={(event) => setCategory(event.target.value)}
-                disabled={sending || categoriesLoading || !!categoriesError || !!cloudConflict || categories.length === 0}
+                disabled={navigating || sending || categoriesLoading || !!categoriesError || !!cloudConflict || categories.length === 0}
                 className={inputClass}
               >
                 <option value="">
@@ -467,7 +495,7 @@ window.location.replace("/mypage/letters");
                 required
                 placeholder="あなたの理想を聞かせてください。"
                 value={message}
-                disabled={sending || !!cloudConflict}
+                disabled={navigating || sending || !!cloudConflict}
                 onChange={(event) =>
                   setMessage(event.target.value)
                 }
@@ -476,14 +504,15 @@ window.location.replace("/mypage/letters");
             </div>
             <LetterAttachmentEditor
               mode="initial"
+              navigationGuard={navigationGuard}
               letterId={letterId}
-              disabled={sending || !!cloudConflict || cloudBlocked.current || !cloudReady}
+              disabled={navigating || sending || !!cloudConflict || cloudBlocked.current || !cloudReady}
               ensureDraft={ensureDraft}
               onStateChange={setImageState}
             />
             <p aria-live="polite" className="text-xs text-[#997783]">{draftStatus}</p>
             <div className="flex justify-end">
-              <button type="submit" disabled={sending || !!cloudConflict || cloudBlocked.current || !cloudReady || !imageState.ready || imageState.busy || imageState.hasPendingJobs || categoriesLoading || !!categoriesError || !categories.some(item => item.name === category) || !title.trim() || !message.trim()} className="rounded-md bg-[#ac7c8c] px-6 py-3 text-sm font-medium text-white transition hover:bg-[#956a7a] disabled:cursor-not-allowed disabled:opacity-50">
+              <button type="submit" disabled={navigating || sending || !!cloudConflict || cloudBlocked.current || !cloudReady || !imageState.ready || imageState.busy || imageState.hasPendingJobs || categoriesLoading || !!categoriesError || !categories.some(item => item.name === category) || !title.trim() || !message.trim()} className="rounded-md bg-[#ac7c8c] px-6 py-3 text-sm font-medium text-white transition hover:bg-[#956a7a] disabled:cursor-not-allowed disabled:opacity-50">
                 {sending ? "お届けしています..." : "お手紙を送る"}
               </button>
             </div>
@@ -500,7 +529,7 @@ window.location.replace("/mypage/letters");
           </p>
         </div>
         <footer className="border-t border-[#eedfe2] px-6 py-6 text-center text-xs text-[#a98b94]">
-          © maiDear
+          © maidear
         </footer>
       </div>
     </main>

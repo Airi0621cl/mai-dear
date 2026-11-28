@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 const categories = [
-  { number: "01", title: "便利なしくみ", description: "日々をちょっと便利にするアイデア" },
+  { number: "01", title: "便利なしくみ", description: "日々をちょっと便利にするあいディア" },
   { number: "02", title: "イラスト", description: "あなたのイメージをかたちに" },
   { number: "03", title: "ご相談", description: "小さな困りごとも、お気軽に" },
 ];
@@ -11,16 +11,24 @@ export default function Home() {
     <main className="min-h-screen bg-[#f8f1f0] px-4 py-6 text-[#755761] sm:px-8 sm:py-10">
       <div className="mx-auto max-w-5xl overflow-hidden rounded-2xl border border-[#e8d8db] bg-[#fffcfa] shadow-sm">
         <header className="flex items-center justify-between border-b border-[#eedfe2] px-6 py-5 sm:px-10">
-          <Link href="/" className="text-lg font-medium tracking-wider">まいディア</Link>
+          <a href="/" className="text-lg font-medium tracking-wider">maidear</a>
           <nav className="flex items-center gap-5 text-sm">
-            <a href="#about" className="hidden hover:opacity-60 sm:inline">まいディアについて</a>
+            <a href="#about" className="hidden hover:opacity-60 sm:inline">maidearについて</a>
             <Link href="/login" className="hover:opacity-60">ログイン</Link>
           </nav>
         </header>
 
         <section className="flex flex-col items-center px-6 pb-20 pt-20 text-center sm:pt-28">
           <p className="text-xs tracking-[0.22em] text-[#ae8994]">My Dear, My Idea.</p>
-          <h1 className="mt-5 text-5xl font-medium tracking-[0.12em] sm:text-6xl">マイディアの<br />ちいさな郵便局</h1>
+          <h1 className="mt-5 text-5xl font-medium tracking-[0.12em] sm:text-6xl">
+  <span className="whitespace-nowrap">マイディア</span>
+  <br className="sm:hidden" />
+  の
+  <br className="hidden sm:block" />
+  <span className="whitespace-nowrap">ちいさな</span>
+  <br className="sm:hidden" />
+  <span className="whitespace-nowrap">郵便局</span>
+</h1>
           <div className="mt-7 h-px w-24 bg-[#d4b7bf]" />
           <p className="mt-7 text-sm leading-8 text-[#997783] sm:text-base">
             あなたの「できたらいいな」を、いっしょに。
@@ -66,7 +74,7 @@ export default function Home() {
         </section>
 
         <footer className="border-t border-[#eedfe2] px-6 py-7 text-center text-xs text-[#a98b94]">
-          © maiDear
+          © maidear
         </footer>
       </div>
     </main>

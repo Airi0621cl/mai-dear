@@ -364,7 +364,7 @@ function AdminLetterDetailContent() {
             href="/admin"
             className="text-lg font-medium tracking-wider transition hover:opacity-70"
           >
-            まいディア
+            maidear
           </Link>
 
           <span className="text-xs tracking-widest text-[#b18b97]">
@@ -620,7 +620,7 @@ function AdminLetterDetailContent() {
         </div>
 
         <footer className="border-t border-[#eedfe2] px-6 py-6 text-center text-xs text-[#a98b94]">
-          © maiDear
+          © maidear
         </footer>
       </div>
     </main>

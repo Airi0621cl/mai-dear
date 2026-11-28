@@ -36,6 +36,7 @@ type Props = {
   replyDraftId?: string | null;
   mode: "initial" | "reply";
   disabled?: boolean;
+  navigationGuard?: { current: { locked: boolean; operations: number } };
 
   // 下書きがまだ存在しない場合は、
   // 親画面で作成・保存してからIDを返す。
@@ -89,6 +90,7 @@ export default function LetterAttachmentEditor({
   replyDraftId,
   mode,
   disabled = false,
+  navigationGuard,
   ensureDraft,
   onStateChange,
 }: Props) {
@@ -162,6 +164,9 @@ export default function LetterAttachmentEditor({
       targetLetterId: string,
       targetReplyDraftId?: string | null
     ) => {
+      if (navigationGuard?.current.locked) return null;
+      if (navigationGuard) navigationGuard.current.operations += 1;
+      try {
       const version = ++versionRef.current;
 
       const recovery =
@@ -219,8 +224,11 @@ export default function LetterAttachmentEditor({
         pending:
           recovery.pendingJobs.length > 0,
       };
+      } finally {
+        if (navigationGuard) navigationGuard.current.operations -= 1;
+      }
     },
-    [mode]
+    [mode, navigationGuard]
   );
 
   // 初回表示・下書きの切り替え時に復元する。
@@ -332,6 +340,7 @@ export default function LetterAttachmentEditor({
     if (
       files.length === 0 ||
       disabled ||
+      navigationGuard?.current.locked ||
       operationRef.current ||
       !ready ||
       hasPendingJobs
@@ -363,6 +372,7 @@ export default function LetterAttachmentEditor({
     }
 
     operationRef.current = true;
+    if (navigationGuard) navigationGuard.current.operations += 1;
     setBusy(true);
     setReady(false);
 
@@ -476,6 +486,7 @@ export default function LetterAttachmentEditor({
 
     } finally {
       operationRef.current = false;
+      if (navigationGuard) navigationGuard.current.operations -= 1;
 
       if (mountedRef.current) {
         setBusy(false);
@@ -491,6 +502,7 @@ export default function LetterAttachmentEditor({
   ) {
     if (
       disabled ||
+      navigationGuard?.current.locked ||
       operationRef.current ||
       !letterId ||
       !ready
@@ -499,6 +511,7 @@ export default function LetterAttachmentEditor({
     }
 
     operationRef.current = true;
+    if (navigationGuard) navigationGuard.current.operations += 1;
 
     setBusy(true);
     setReady(false);
@@ -546,6 +559,7 @@ export default function LetterAttachmentEditor({
 
     } finally {
       operationRef.current = false;
+      if (navigationGuard) navigationGuard.current.operations -= 1;
 
       if (mountedRef.current) {
         setBusy(false);

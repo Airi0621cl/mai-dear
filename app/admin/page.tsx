@@ -126,7 +126,7 @@ export default function AdminPage() {
               href="/admin"
               className="text-lg font-medium tracking-wider transition hover:opacity-70"
             >
-              まいディア
+              maidear
             </Link>
 
             <div className="flex items-center gap-3">
@@ -250,7 +250,7 @@ export default function AdminPage() {
         </div>
 
         <footer className="border-t border-[#eedfe2] px-6 py-6 text-center text-xs text-[#a98b94]">
-          © maiDear
+          © maidear
         </footer>
       </div>
     </main>

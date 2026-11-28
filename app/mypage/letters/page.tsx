@@ -112,12 +112,7 @@ export default function LettersPage() {
     <main className="min-h-screen bg-[#f8f1f0] px-4 py-8 text-[#755761] sm:py-14">
       <div className="mx-auto max-w-2xl overflow-hidden rounded-2xl border border-[#e8d8db] bg-[#fffcfa] shadow-sm">
         <header className="flex items-center justify-between border-b border-[#eedfe2] px-6 py-5 sm:px-10">
-          <Link
-            href="/mypage"
-            className="text-lg font-medium tracking-wider hover:opacity-70"
-          >
-            まいディア
-          </Link>
+          <button type="button" onClick={() => window.location.reload()} className="text-lg font-medium tracking-wider hover:opacity-70">maidear</button>
 
           <Link
             href="/mypage"
@@ -335,7 +330,7 @@ export default function LettersPage() {
         </div>
 
         <footer className="border-t border-[#eedfe2] px-6 py-6 text-center text-xs text-[#a98b94]">
-          © maiDear
+          © maidear
         </footer>
       </div>
     </main>

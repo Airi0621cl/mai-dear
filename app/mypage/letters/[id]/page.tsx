@@ -88,6 +88,9 @@ const [showAlbumDraftWarning, setShowAlbumDraftWarning] =
   const [sendingReply, setSendingReply] = useState(false);
   const [replyError, setReplyError] = useState("");
   const sendingReplyRef = useRef(false);
+  const navigationGuard = useRef({ locked: false, operations: 0 });
+  const [navigating, setNavigating] = useState(false);
+  const [navigationError, setNavigationError] = useState("");
   const [replyDraftId, setReplyDraftId] = useState<string | null>(null);
   const [draftReady, setDraftReady] = useState(false);
   const [draftStatus, setDraftStatus] = useState("");
@@ -255,7 +258,7 @@ const [showAlbumDraftWarning, setShowAlbumDraftWarning] =
     setDraftStatus("未保存の変更があります");
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
-      if (!sendingReplyRef.current) void saveDraft(body).catch(() => undefined);
+      if (!navigationGuard.current.locked && !sendingReplyRef.current) void saveDraft(body).catch(() => undefined);
     }, 800);
   }
 
@@ -267,7 +270,7 @@ const [showAlbumDraftWarning, setShowAlbumDraftWarning] =
 
   async function handleSendReply(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canReply || !draftReady || blockedRef.current || sendingReplyRef.current || !imageState.ready || imageState.busy || imageState.hasPendingJobs) return;
+    if (navigationGuard.current.locked || !canReply || !draftReady || blockedRef.current || sendingReplyRef.current || !imageState.ready || imageState.busy || imageState.hasPendingJobs) return;
     const body = latestBody.current;
     if (!body.trim() || body.length > 3000) return;
     sendingReplyRef.current = true;
@@ -301,8 +304,32 @@ const [showAlbumDraftWarning, setShowAlbumDraftWarning] =
     subtitle: "あなたの言葉で、自由に綴ってください。",
   };
 
+  async function navigateSafely() {
+    const guard = navigationGuard.current;
+    if (guard.locked || sendingReplyRef.current || savingAlbum || guard.operations || (canReply && (!imageState.ready || imageState.busy || imageState.hasPendingJobs))) {
+      setNavigationError("処理が終わるまでお待ちください。");
+      return;
+    }
+    guard.locked = true;
+    setNavigating(true);
+    setNavigationError("");
+    try {
+      if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+      await saveChain.current;
+      if (blockedRef.current) throw new Error("SAVE_BLOCKED");
+      if (canReply && (latestBody.current || draftRef.current) && latestBody.current !== draftRef.current?.body) {
+        await saveDraft(latestBody.current);
+      }
+      window.location.assign("/mypage/letters");
+    } catch (error) {
+      console.error(error);
+      setNavigationError("下書きの保存を確認できませんでした。文章をコピーして保管してください。");
+      guard.locked = false;
+      setNavigating(false);
+    }
+  }
   async function handleSaveToAlbum() {
-  if (!letter || letter.status !== "open" || savingAlbum || sendingReplyRef.current || imageState.busy || latestBody.current.trim() || imageState.count > 0) {
+  if (navigationGuard.current.locked || !letter || letter.status !== "open" || savingAlbum || sendingReplyRef.current || imageState.busy || latestBody.current.trim() || imageState.count > 0) {
     return;
   }
 
@@ -377,14 +404,16 @@ const [showAlbumDraftWarning, setShowAlbumDraftWarning] =
       <div className="mx-auto max-w-2xl overflow-hidden rounded-2xl border border-[#e8d8db] bg-[#fffcfa] shadow-sm">
         <header className="flex items-center justify-between border-b border-[#eedfe2] px-6 py-5 sm:px-10">
           <Link
-            href="/mypage"
+            href="/mypage/letters"
+            onClick={(event) => { event.preventDefault(); void navigateSafely(); }}
             className="text-lg font-medium tracking-wider hover:opacity-70"
           >
-            まいディア
+            maidear
           </Link>
 
           <Link
             href="/mypage/letters"
+            onClick={(event) => { event.preventDefault(); void navigateSafely(); }}
             className="flex items-center gap-2 text-sm text-[#956d7b] transition hover:opacity-70"
           >
             <svg
@@ -404,6 +433,7 @@ const [showAlbumDraftWarning, setShowAlbumDraftWarning] =
             お手紙一覧へ
           </Link>
         </header>
+        {navigationError && <p role="alert" className="px-6 pt-4 text-sm text-red-600">{navigationError}</p>}
 
         <div className="px-6 pb-12 pt-10 sm:px-10">
           {loadError || !letter ? (
@@ -422,6 +452,7 @@ const [showAlbumDraftWarning, setShowAlbumDraftWarning] =
 
               <Link
                 href="/mypage/letters"
+            onClick={(event) => { event.preventDefault(); void navigateSafely(); }}
                 className="mt-8 inline-block rounded-md bg-[#ac7c8c] px-6 py-3 text-sm text-white transition hover:bg-[#956a79]"
               >
                 お手紙一覧に戻る
@@ -551,7 +582,7 @@ const [showAlbumDraftWarning, setShowAlbumDraftWarning] =
                           }}
                           rows={5}
                           maxLength={3000}
-                          disabled={sendingReply || !draftReady || draftBlocked || savingAlbum}
+                          disabled={navigating || sendingReply || !draftReady || draftBlocked || savingAlbum}
                           placeholder={nextStory.subtitle}
                           className="w-full resize-y rounded-lg border border-[#e8d8db] bg-white px-4 py-4 text-sm leading-8 text-[#755761] outline-none transition placeholder:text-[#a98b94] focus:border-[#cba7b2] disabled:opacity-60"
                         />
@@ -559,7 +590,8 @@ const [showAlbumDraftWarning, setShowAlbumDraftWarning] =
                           letterId={letterId}
                           replyDraftId={replyDraftId}
                           mode="reply"
-                          disabled={!draftReady || draftBlocked || sendingReply || savingAlbum}
+                          navigationGuard={navigationGuard}
+                          disabled={navigating || !draftReady || draftBlocked || sendingReply || savingAlbum}
                           ensureDraft={ensureReplyDraft}
                           onStateChange={setImageState}
                         />
@@ -570,7 +602,7 @@ const [showAlbumDraftWarning, setShowAlbumDraftWarning] =
                           </p>
                           <button
                             type="submit"
-                            disabled={sendingReply || !replyBody.trim() || !draftReady || draftBlocked || !imageState.ready || imageState.busy || imageState.hasPendingJobs || savingAlbum}
+                            disabled={navigating || sendingReply || !replyBody.trim() || !draftReady || draftBlocked || !imageState.ready || imageState.busy || imageState.hasPendingJobs || savingAlbum}
                             className="rounded-md bg-[#ac7c8c] px-6 py-3 text-sm font-medium text-white transition hover:bg-[#956a79] disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {sendingReply ? "送信中..." : "お手紙を送る"}
@@ -602,7 +634,7 @@ const [showAlbumDraftWarning, setShowAlbumDraftWarning] =
 
                   <button
   type="button"
-  disabled={sendingReply || imageState.busy || savingAlbum}
+  disabled={navigating || sendingReply || imageState.busy || savingAlbum}
   onClick={() => {
     if (replyBody.trim() || imageState.count > 0) {
       setShowAlbumDraftWarning(true);
@@ -643,6 +675,7 @@ const [showAlbumDraftWarning, setShowAlbumDraftWarning] =
               <div className="mt-10 text-center">
                 <Link
                   href="/mypage/letters"
+            onClick={(event) => { event.preventDefault(); void navigateSafely(); }}
                   className="inline-block rounded-md border border-[#d8bec6] bg-white px-7 py-3 text-sm text-[#956d7b] transition hover:bg-[#f8f1f0]"
                 >
                   これまでのお手紙に戻る
@@ -653,7 +686,7 @@ const [showAlbumDraftWarning, setShowAlbumDraftWarning] =
         </div>
 
         <footer className="border-t border-[#eedfe2] px-6 py-6 text-center text-xs text-[#a98b94]">
-          © maiDear
+          © maidear
         </footer>
       </div>
 
@@ -717,7 +750,7 @@ onMouseDown={(event) => {
 <button
   type="button"
   onClick={() => setShowAlbumConfirm(false)}
-  disabled={savingAlbum}
+  disabled={navigating || savingAlbum}
   className="rounded-md border border-[#d8bec6] bg-white px-3 py-3 text-sm text-[#956d7b] transition hover:bg-[#f8f1f0] disabled:cursor-not-allowed disabled:opacity-60"
 >
   まだしまわない
@@ -728,7 +761,7 @@ onMouseDown={(event) => {
 <button
   type="button"
   onClick={handleSaveToAlbum}
-  disabled={savingAlbum}
+  disabled={navigating || savingAlbum}
   className="rounded-md bg-[#ac7c8c] px-3 py-3 text-sm font-medium text-white transition hover:bg-[#956a79] disabled:cursor-not-allowed disabled:opacity-60"
 >
   {savingAlbum ? "しまっています..." : "アルバムにしまう"}

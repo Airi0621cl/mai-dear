@@ -347,7 +347,7 @@ export default function AdminSettingsPage() {
         <header className="border-b border-[#eedfe2] px-6 py-5 sm:px-10">
           <div className="flex items-center justify-between gap-4">
             <Link href="/admin" className="text-lg font-medium tracking-wider transition hover:opacity-70">
-              まいディア
+              maidear
             </Link>
             <span className="text-xs tracking-widest text-[#b18b97]">ADMIN</span>
           </div>
@@ -585,7 +585,7 @@ export default function AdminSettingsPage() {
         </div>
 
         <footer className="border-t border-[#eedfe2] px-6 py-6 text-center text-xs text-[#a98b94]">
-          © maiDear
+          © maidear
         </footer>
       </div>
     </main>

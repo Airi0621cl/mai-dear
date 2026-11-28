@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "maidear",
-  description: "あなたのためのアイディアを、おひとつずつお仕立てします。",
+  description: "あなたのためのあいディアを、おひとつずつお仕立てします。",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

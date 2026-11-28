@@ -96,7 +96,7 @@ if (isAdmin === true) {
             href="/"
             className="text-lg font-medium tracking-wider hover:opacity-70"
           >
-            まいディア
+            maidear
           </Link>
         </header>
 
@@ -200,7 +200,7 @@ if (isAdmin === true) {
         </div>
 
         <footer className="border-t border-[#eedfe2] px-6 py-6 text-center text-xs text-[#a98b94]">
-          © maiDear
+          © maidear
         </footer>
       </div>
     </main>
