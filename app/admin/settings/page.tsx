@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import NotificationSettings from "@/components/NotificationSettings";
 
 type LetterCategory = {
   id: string;
@@ -344,24 +345,33 @@ export default function AdminSettingsPage() {
   return (
     <main className="min-h-screen bg-[#f8f1f0] px-4 py-8 text-[#755761] sm:py-14">
       <div className="mx-auto max-w-2xl overflow-hidden rounded-2xl border border-[#e8d8db] bg-[#fffcfa] shadow-sm">
-        <header className="border-b border-[#eedfe2] px-6 py-5 sm:px-10">
-          <div className="flex items-center justify-between gap-4">
-            <Link href="/admin" className="text-lg font-medium tracking-wider transition hover:opacity-70">
-              maidear
-            </Link>
-            <span className="text-xs tracking-widest text-[#b18b97]">ADMIN</span>
-          </div>
+        <header className="flex items-center justify-between gap-3 border-b border-[#eedfe2] px-6 py-5 sm:px-10">
+          <button
+            type="button"
+            disabled={busy || editingCategoryId !== null || editingDescriptionId !== null || !!newCategoryName.trim()}
+            onClick={() => { if (!operationLock.current) window.location.reload(); }}
+            className="text-lg font-medium tracking-wider transition hover:opacity-70 disabled:opacity-50"
+          >
+            maidear
+          </button>
+          <Link
+            href="/admin"
+            onClick={(event) => {
+              if (operationLock.current || busy || editingCategoryId !== null || editingDescriptionId !== null || !!newCategoryName.trim()) event.preventDefault();
+            }}
+            aria-disabled={busy || editingCategoryId !== null || editingDescriptionId !== null || !!newCategoryName.trim()}
+            className="flex items-center gap-2 whitespace-nowrap text-sm text-[#956d7b] transition hover:opacity-70 aria-disabled:opacity-50"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+            郵便局にもどる
+          </Link>
         </header>
 
         <div className="px-6 pb-14 pt-12 sm:px-10">
-          <Link
-            href="/admin"
-            className="inline-block text-sm text-[#b18b97] transition hover:text-[#755761]"
-          >
-            ← 郵便局にもどる
-          </Link>
-
-          <div className="mt-10 text-center">
+          <div className="text-center">
+            <p className="mb-3 text-xs tracking-widest text-[#b18b97]">ADMIN</p>
             <p className="text-xs tracking-[0.2em] text-[#b18b97]">My Dear, My Idea.</p>
             <h1 className="mt-6 text-2xl font-medium tracking-wide sm:text-3xl">
               お仕立ての時間
@@ -372,7 +382,11 @@ export default function AdminSettingsPage() {
             </p>
           </div>
 
-          <section className="mt-12">
+          <div className="mt-12">
+            <NotificationSettings isAdmin />
+          </div>
+
+          <section className="mt-6">
             <div className="rounded-xl border border-[#ead9dd] bg-white px-5 py-6 sm:px-7">
               <button
                 type="button"

@@ -304,7 +304,7 @@ const [showAlbumDraftWarning, setShowAlbumDraftWarning] =
     subtitle: "あなたの言葉で、自由に綴ってください。",
   };
 
-  async function navigateSafely() {
+  async function navigateSafely(destination: "list" | "reload" = "list") {
     const guard = navigationGuard.current;
     if (guard.locked || sendingReplyRef.current || savingAlbum || guard.operations || (canReply && (!imageState.ready || imageState.busy || imageState.hasPendingJobs))) {
       setNavigationError("処理が終わるまでお待ちください。");
@@ -320,7 +320,11 @@ const [showAlbumDraftWarning, setShowAlbumDraftWarning] =
       if (canReply && (latestBody.current || draftRef.current) && latestBody.current !== draftRef.current?.body) {
         await saveDraft(latestBody.current);
       }
-      window.location.assign("/mypage/letters");
+      if (destination === "reload") {
+        window.location.reload();
+      } else {
+        window.location.assign("/mypage/letters");
+      }
     } catch (error) {
       console.error(error);
       setNavigationError("下書きの保存を確認できませんでした。文章をコピーして保管してください。");
@@ -403,13 +407,14 @@ const [showAlbumDraftWarning, setShowAlbumDraftWarning] =
     <main className="min-h-screen bg-[#f8f1f0] px-4 py-8 text-[#755761] sm:py-14">
       <div className="mx-auto max-w-2xl overflow-hidden rounded-2xl border border-[#e8d8db] bg-[#fffcfa] shadow-sm">
         <header className="flex items-center justify-between border-b border-[#eedfe2] px-6 py-5 sm:px-10">
-          <Link
-            href="/mypage/letters"
-            onClick={(event) => { event.preventDefault(); void navigateSafely(); }}
-            className="text-lg font-medium tracking-wider hover:opacity-70"
+          <button
+            type="button"
+            onClick={() => void navigateSafely("reload")}
+            disabled={navigating}
+            className="text-lg font-medium tracking-wider hover:opacity-70 disabled:opacity-50"
           >
             maidear
-          </Link>
+          </button>
 
           <Link
             href="/mypage/letters"
@@ -774,3 +779,4 @@ onMouseDown={(event) => {
     </main>
   );
 }
+

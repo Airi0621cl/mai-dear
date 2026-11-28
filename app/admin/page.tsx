@@ -1,6 +1,7 @@
+
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -20,6 +21,11 @@ export default function AdminPage() {
     open: 0,
     resolved: 0,
   });
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+  const logoutInProgress = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -49,6 +55,7 @@ export default function AdminPage() {
           router.replace("/mypage");
           return;
         }
+
         setAuthorized(true);
 
         const [openResult, resolvedResult] =
@@ -109,7 +116,53 @@ export default function AdminPage() {
     };
   }, [router]);
 
-  if (loading || !authorized) {
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (
+        event.key === "Escape" &&
+        !logoutInProgress.current
+      ) {
+        setMenuOpen(false);
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen]);
+
+  async function handleLogout() {
+    if (logoutInProgress.current) return;
+
+    logoutInProgress.current = true;
+    setLoggingOut(true);
+    setLogoutError("");
+
+    try {
+      const { error } = await supabase.auth.signOut({
+        scope: "local",
+      });
+
+      if (error) throw error;
+
+      window.location.replace("/");
+    } catch (error) {
+      console.error("ログアウトに失敗しました:", error);
+
+      setLogoutError(
+        "ログアウトできませんでした。もう一度お試しください。"
+      );
+
+      logoutInProgress.current = false;
+      setLoggingOut(false);
+    }
+  }
+
+  if (loading || (!authorized && !errorMessage)) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#f8f1f0] text-sm text-[#997783]">
         管理者ページを準備しています...
@@ -117,49 +170,130 @@ export default function AdminPage() {
     );
   }
 
+  if (!authorized) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#f8f1f0] px-4">
+        <div className="text-center text-sm text-[#997783]">
+          <p role="alert">{errorMessage}</p>
+
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-5 underline underline-offset-4"
+          >
+            再読み込みする
+          </button>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="min-h-screen bg-[#f8f1f0] px-4 py-8 text-[#755761] sm:py-14">
       <div className="mx-auto max-w-2xl overflow-hidden rounded-2xl border border-[#e8d8db] bg-[#fffcfa] shadow-sm">
-        <header className="border-b border-[#eedfe2] px-6 py-5 sm:px-10">
+
+        <header className="relative border-b border-[#eedfe2] px-6 py-5 sm:px-10">
           <div className="flex items-center justify-between gap-4">
-            <Link
-              href="/admin"
-              className="text-lg font-medium tracking-wider transition hover:opacity-70"
+
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              disabled={loggingOut}
+              className="text-lg font-medium tracking-wider transition hover:opacity-70 disabled:opacity-50"
             >
               maidear
-            </Link>
+            </button>
 
             <div className="flex items-center gap-3">
               <span className="text-xs tracking-widest text-[#b18b97]">
                 ADMIN
               </span>
-              <Link
-                href="/admin/settings"
-                aria-label="ちょっと、お仕立て"
-                title="ちょっと、お仕立て"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#b18b97] transition hover:bg-[#f8f1f0] hover:text-[#755761] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ac7c8c]"
+
+              <button
+                type="button"
+                aria-label="設定メニュー"
+                aria-expanded={menuOpen}
+                aria-controls="admin-settings-menu"
+                title="設定メニュー"
+                disabled={loggingOut}
+                onClick={() => {
+                  setMenuOpen((current) => !current);
+                  setLogoutError("");
+                }}
+                className="relative z-30 inline-flex h-9 w-9 items-center justify-center rounded-full text-[#b18b97] transition hover:bg-[#f8f1f0] hover:text-[#755761] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ac7c8c] disabled:opacity-50"
               >
-                
-
-<svg
-  aria-hidden="true"
-  viewBox="0 0 24 24"
-  fill="none"
-  stroke="currentColor"
-  strokeWidth="2"
-  strokeLinecap="round"
-  className="h-5 w-5"
->
-  <circle cx="5" cy="12" r="1" />
-  <circle cx="12" cy="12" r="1" />
-  <circle cx="19" cy="12" r="1" />
-</svg>
-
-
-              </Link>
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  className="h-5 w-5"
+                >
+                  <circle cx="5" cy="12" r="1" />
+                  <circle cx="12" cy="12" r="1" />
+                  <circle cx="19" cy="12" r="1" />
+                </svg>
+              </button>
             </div>
           </div>
+
+          {menuOpen && (
+            <>
+              <div
+                aria-hidden="true"
+                className="fixed inset-0 z-20"
+                onClick={() => {
+                  if (!logoutInProgress.current) {
+                    setMenuOpen(false);
+                  }
+                }}
+              />
+
+              <div
+                id="admin-settings-menu"
+                className="absolute right-6 top-full z-30 w-44 overflow-hidden rounded-lg border border-[#e8d8db] bg-white shadow-lg sm:right-10"
+              >
+                {loggingOut ? (
+                  <span className="block px-4 py-3 text-sm opacity-50">
+                    お仕立ての時間
+                  </span>
+                ) : (
+                  <Link
+                    href="/admin/settings"
+                    onClick={() => setMenuOpen(false)}
+                    className="block px-4 py-3 text-sm transition hover:bg-[#f8f1f0]"
+                  >
+                    お仕立ての時間
+                  </Link>
+                )}
+
+                <div className="border-t border-[#eedfe2]" />
+
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  disabled={loggingOut}
+                  className="block w-full px-4 py-3 text-left text-sm text-[#956d7b] transition hover:bg-[#f8f1f0] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {loggingOut
+                    ? "ログアウト中..."
+                    : "ログアウト"}
+                </button>
+              </div>
+            </>
+          )}
         </header>
+
+        {logoutError && (
+          <p
+            role="alert"
+            className="px-6 pt-5 text-sm text-red-600 sm:px-10"
+          >
+            {logoutError}
+          </p>
+        )}
 
         <div className="px-6 pb-14 pt-12 sm:px-10">
           <div className="text-center">
@@ -187,6 +321,11 @@ export default function AdminPage() {
             <section className="mt-12 grid grid-cols-2 gap-3 sm:gap-5">
               <Link
                 href="/admin/letters/open"
+                onClick={(event) => {
+                  if (logoutInProgress.current) {
+                    event.preventDefault();
+                  }
+                }}
                 className="group flex min-h-44 flex-col justify-between rounded-xl border border-[#e8d8db] bg-[#f8f1f0] p-4 transition hover:border-[#cba7b2] hover:bg-[#f5e9eb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ac7c8c] sm:p-6"
               >
                 <h2 className="text-sm font-medium leading-6 text-[#956d7b]">
@@ -212,6 +351,11 @@ export default function AdminPage() {
 
               <Link
                 href="/admin/letters/resolved"
+                onClick={(event) => {
+                  if (logoutInProgress.current) {
+                    event.preventDefault();
+                  }
+                }}
                 className="group flex min-h-44 flex-col justify-between rounded-xl border border-[#e8d8db] bg-[#f8f1f0] p-4 transition hover:border-[#cba7b2] hover:bg-[#f5e9eb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ac7c8c] sm:p-6"
               >
                 <h2 className="text-sm font-medium leading-6 text-[#956d7b]">
@@ -236,6 +380,7 @@ export default function AdminPage() {
               </Link>
             </section>
           )}
+
           {!errorMessage && (
             <div className="mt-8 border-t border-[#eedfe2] pt-7 text-center">
               <p className="text-sm text-[#997783]">

@@ -21,6 +21,9 @@ export default function LettersPage() {
   const [name, setName] = useState("");
   const [letters, setLetters] = useState<Letter[]>([]);
   const [loadError, setLoadError] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+const [loggingOut, setLoggingOut] = useState(false);
+const [logoutError, setLogoutError] = useState("");
 
   const [activeTab, setActiveTab] = useState<
     "open" | "resolved"
@@ -90,7 +93,26 @@ export default function LettersPage() {
   const albumCount = letters.filter(
     (letter) => letter.status === "resolved"
   ).length;
+async function handleLogout() {
+  if (loggingOut) return;
 
+  setLoggingOut(true);
+  setLogoutError("");
+
+  try {
+    const { error } = await supabase.auth.signOut({
+      scope: "local",
+    });
+
+    if (error) throw error;
+
+    window.location.replace("/");
+  } catch (error) {
+    console.error("ログアウトに失敗しました:", error);
+    setLogoutError("ログアウトできませんでした。");
+    setLoggingOut(false);
+  }
+}
   function formatDate(value: string) {
     return new Intl.DateTimeFormat("ja-JP", {
       timeZone: "Asia/Tokyo",
@@ -111,30 +133,104 @@ export default function LettersPage() {
   return (
     <main className="min-h-screen bg-[#f8f1f0] px-4 py-8 text-[#755761] sm:py-14">
       <div className="mx-auto max-w-2xl overflow-hidden rounded-2xl border border-[#e8d8db] bg-[#fffcfa] shadow-sm">
-        <header className="flex items-center justify-between border-b border-[#eedfe2] px-6 py-5 sm:px-10">
-          <button type="button" onClick={() => window.location.reload()} className="text-lg font-medium tracking-wider hover:opacity-70">maidear</button>
+        
+<header className="relative flex items-center justify-between gap-2 border-b border-[#eedfe2] px-6 py-5 sm:px-10">
+  <button
+    type="button"
+    onClick={() => window.location.reload()}
+    disabled={loggingOut}
+    className="text-lg font-medium tracking-wider hover:opacity-70"
+  >
+    maidear
+  </button>
 
-          <Link
-            href="/mypage"
-            className="flex items-center gap-2 text-sm text-[#956d7b] transition hover:opacity-70"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="m15 18-6-6 6-6" />
-            </svg>
-            お手紙を書く
-          </Link>
-        </header>
+  <div className="flex items-center gap-2 sm:gap-3">
+    <Link
+      href="/mypage"
+      className="flex items-center gap-1 whitespace-nowrap text-sm text-[#956d7b] transition hover:opacity-70"
+    >
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="m15 18-6-6 6-6" />
+      </svg>
+      お手紙を書く
+    </Link>
+
+    <button
+      type="button"
+      aria-label="設定メニュー"
+      aria-expanded={menuOpen}
+      aria-controls="user-settings-menu"
+      disabled={loggingOut}
+      onClick={() => setMenuOpen((current) => !current)}
+      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#b18b97] transition hover:bg-[#f8f1f0] hover:text-[#755761]"
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        className="h-5 w-5"
+      >
+        <circle cx="5" cy="12" r="1" />
+        <circle cx="12" cy="12" r="1" />
+        <circle cx="19" cy="12" r="1" />
+      </svg>
+    </button>
+  </div>
+
+  {menuOpen && (
+    <>
+      <button
+        type="button"
+        aria-label="メニューを閉じる"
+        className="fixed inset-0 z-20 cursor-default"
+        onClick={() => {
+          if (!loggingOut) setMenuOpen(false);
+        }}
+      />
+
+      <div
+        id="user-settings-menu"
+        className="absolute right-6 top-full z-30 w-44 overflow-hidden rounded-lg border border-[#e8d8db] bg-[#fffcfa] shadow-md sm:right-10"
+      >
+        <Link
+          href="/mypage/settings"
+          className="block px-4 py-3 text-sm text-[#755761] transition hover:bg-[#f8f1f0]"
+        >
+          お届けの設定
+        </Link>
+
+        <button
+          type="button"
+          onClick={handleLogout}
+          disabled={loggingOut}
+          className="block w-full border-t border-[#eedfe2] px-4 py-3 text-left text-sm text-[#997783] transition hover:bg-[#f8f1f0] disabled:opacity-50"
+        >
+          {loggingOut ? "ログアウト中…" : "ログアウト"}
+        </button>
+
+        {logoutError && (
+          <p role="alert" className="px-4 pb-3 text-xs text-red-600">
+            {logoutError}
+          </p>
+        )}
+      </div>
+    </>
+  )}
+</header>
+
 
         <div className="px-6 pb-12 pt-10 sm:px-10">
           <div className="text-center">
