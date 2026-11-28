@@ -1,3 +1,4 @@
+
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -16,14 +17,15 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "maidear",
   description: "あなたのためのあいディアを、おひとつずつお仕立てします。",
-appleWebApp: {
-  capable: true,
-  title: "maidear",
-  statusBarStyle: "default",
-},
-icons: {
-  apple: "/icons/apple-touch-icon.png",
-},
+  appleWebApp: {
+    capable: true,
+    title: "maidear",
+    statusBarStyle: "default",
+  },
+  icons: {
+    icon: "/icon.png",
+    apple: "/icons/apple-touch-icon.png",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -32,7 +34,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="ja"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}<ServiceWorkerRegistration /></body>
+      <body className="min-h-full flex flex-col">
+        {children}
+        <ServiceWorkerRegistration />
+      </body>
     </html>
   );
 }
