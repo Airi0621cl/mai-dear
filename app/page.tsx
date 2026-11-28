@@ -20,7 +20,7 @@ export default function Home() {
 
         <section className="flex flex-col items-center px-6 pb-20 pt-20 text-center sm:pt-28">
           <p className="text-xs tracking-[0.22em] text-[#ae8994]">My Dear, My Idea.</p>
-          <h1 className="mt-5 text-5xl font-medium tracking-[0.12em] sm:text-6xl">まいディア</h1>
+          <h1 className="mt-5 text-5xl font-medium tracking-[0.12em] sm:text-6xl">マイディアの<br />ちいさな郵便局</h1>
           <div className="mt-7 h-px w-24 bg-[#d4b7bf]" />
           <p className="mt-7 text-sm leading-8 text-[#997783] sm:text-base">
             あなたの「できたらいいな」を、いっしょに。
@@ -33,9 +33,9 @@ export default function Home() {
             </svg>
           </div>
 
-          <h2 className="mt-7 text-2xl font-medium tracking-widest">あいディア便</h2>
+          <h2 className="mt-7 text-2xl font-medium tracking-widest">あいディア</h2>
           <p className="mt-5 text-sm leading-9 text-[#806771]">
-            小さなお悩みも、大きな理想も。<br />
+            小さな「好き」も、大きな理想も。<br />
             あなたの想いを聞かせてください。
           </p>
 
