@@ -7,6 +7,8 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { getUnreadEvents, markEventsRead, type UnreadEvent } from "@/lib/mai-dear-notifications";
+import { useMaiDearUnreadLetters } from "@/lib/use-mai-dear-unread-letters";
 import LetterAttachmentEditor, { type AttachmentEditorState } from "@/components/LetterAttachmentEditor";
 import LetterAttachmentViewer from "@/components/LetterAttachmentViewer";
 import { fetchLetterAttachments, type LetterAttachment } from "@/lib/letter-attachments";
@@ -75,6 +77,11 @@ function LetterDetailContent() {
   const [letter, setLetter] = useState<Letter | null>(null);
   const [messages, setMessages] = useState<LetterMessage[]>([]);
   const [userId, setUserId] = useState("");
+  const unreadLetters = useMaiDearUnreadLetters(userId || null);
+  const hasOtherUnreadLetters = (unreadLetters ?? []).some(
+    (item) => item.letter_id !== letterId
+  );
+  const [readCandidateIds, setReadCandidateIds] = useState<string[]>([]);
   const [attachments, setAttachments] = useState<LetterAttachment[]>([]);
   const [attachmentError, setAttachmentError] = useState("");
   const [showAlbumConfirm, setShowAlbumConfirm] =
@@ -125,6 +132,16 @@ const [showAlbumDraftWarning, setShowAlbumDraftWarning] =
 
       const currentUserId = userData.user.id;
       setUserId(currentUserId);
+      setReadCandidateIds([]);
+
+      // Capture only events that existed before loading the conversation.
+      let unreadEvents: UnreadEvent[] = [];
+      try {
+        unreadEvents = await getUnreadEvents(letterId);
+      } catch (error) {
+        console.error("未読情報の取得に失敗しました:", error);
+      }
+      if (!active) return;
 
       const { data: letterData, error: letterError } =
         await supabase
@@ -182,9 +199,11 @@ const [showAlbumDraftWarning, setShowAlbumDraftWarning] =
         );
       }
 
+      let attachmentsLoaded = false;
       try {
         const rows = await fetchLetterAttachments({ type: "sent", letterId });
         if (active) setAttachments(rows);
+        attachmentsLoaded = true;
       } catch (error) {
         console.error("添付画像の取得に失敗しました:", error);
         if (active) setAttachmentError("添付画像を読み込めませんでした。ページを再読み込みしてください。");
@@ -203,7 +222,17 @@ const [showAlbumDraftWarning, setShowAlbumDraftWarning] =
           setDraftReady(true);
         }
       }
-      if (active) setLoading(false);
+      if (active) {
+        if (!messageError && attachmentsLoaded) {
+          const loadedReplyIds = new Set(
+            (messageData ?? []).filter((message) => message.sender_id !== currentUserId).map((message) => message.id)
+          );
+          setReadCandidateIds(unreadEvents.filter((event) =>
+            event.event_type === "admin_reply" && event.message_id !== null && loadedReplyIds.has(event.message_id)
+          ).map((event) => event.event_id));
+        }
+        setLoading(false);
+      }
     }
 
     if (letterId) {
@@ -214,6 +243,39 @@ const [showAlbumDraftWarning, setShowAlbumDraftWarning] =
       active = false;
     };
   }, [letterId, router]);
+
+  // Mark only loaded replies, after the detail screen has rendered and is visible.
+  useEffect(() => {
+    if (loading || loadError || attachmentError || !letter || !userId || readCandidateIds.length === 0) return;
+    let active = true;
+    let requesting = false;
+    let completed = false;
+    async function markLoadedReplies() {
+      if (!active || requesting || completed || document.visibilityState !== "visible") return;
+      requesting = true;
+      try {
+        const { data, error } = await supabase.auth.getUser();
+        if (error) throw error;
+        if (!active || data.user?.id !== userId || document.visibilityState !== "visible") return;
+        await markEventsRead(letterId, readCandidateIds);
+        completed = true;
+      } catch (error) {
+        console.error("既読情報の保存に失敗しました:", error);
+      } finally {
+        requesting = false;
+      }
+    }
+    void markLoadedReplies();
+    const timer = window.setInterval(markLoadedReplies, 30000);
+    document.addEventListener("visibilitychange", markLoadedReplies);
+    window.addEventListener("online", markLoadedReplies);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", markLoadedReplies);
+      window.removeEventListener("online", markLoadedReplies);
+    };
+  }, [loading, loadError, attachmentError, letter, userId, letterId, readCandidateIds]);
 
   function saveDraft(body: string) {
     const task = saveChain.current.then(async () => {
@@ -436,6 +498,13 @@ const [showAlbumDraftWarning, setShowAlbumDraftWarning] =
               <path d="m15 18-6-6 6-6" />
             </svg>
             お手紙一覧へ
+            {hasOtherUnreadLetters && (
+              <span
+                role="img"
+                aria-label="他に未読のお手紙があります"
+                className="ml-1 h-2.5 w-2.5 shrink-0 rounded-full bg-[#d94c50]"
+              />
+            )}
           </Link>
         </header>
         {navigationError && <p role="alert" className="px-6 pt-4 text-sm text-red-600">{navigationError}</p>}

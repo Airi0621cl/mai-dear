@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { useMaiDearUnreadLetters } from "@/lib/use-mai-dear-unread-letters";
+import Image from "next/image";
 
 type Letter = {
   id: string;
@@ -20,6 +22,13 @@ export default function LettersPage() {
   const [loading, setLoading] = useState(true);
   const [name, setName] = useState("");
   const [letters, setLetters] = useState<Letter[]>([]);
+ const [userId, setUserId] = useState<string | null>(null);
+
+const unreadLetters = useMaiDearUnreadLetters(userId);
+
+const unreadLetterIds = new Set(
+  (unreadLetters ?? []).map((letter) => letter.letter_id)
+);
   const [loadError, setLoadError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
 const [loggingOut, setLoggingOut] = useState(false);
@@ -42,7 +51,7 @@ const [logoutError, setLogoutError] = useState("");
         router.replace("/login");
         return;
       }
-
+setUserId(userData.user.id);
       const fullName =
         userData.user.user_metadata?.full_name;
 
@@ -237,8 +246,16 @@ async function handleLogout() {
             <p className="text-xs tracking-[0.2em] text-[#b18b97]">
               My Idea Post.
             </p>
-
-            <h1 className="mt-6 text-2xl font-medium tracking-wide sm:text-3xl">
+<Image
+  src="/illustrations/mailbox.png"
+  alt="マイディアのちいさなポスト"
+  width={240}
+  height={240}
+  className="mx-auto mt-2 h-20 w-auto object-contain sm:h-24"
+  priority
+  unoptimized
+/>
+            <h1 className="mt-2 text-2xl font-medium tracking-wide sm:text-3xl">
               
               この町はずれの<br />とある、ちいさなポスト
             </h1>
@@ -315,33 +332,40 @@ async function handleLogout() {
                         {letter.category}
                       </p>
 
-                      <h2 className="mt-2 break-words text-base font-medium">
-                        {letter.title}
-                      </h2>
+                     <h2 className="mt-2 break-words text-base font-medium">
+  {letter.title}
+</h2>
 
                       <p className="mt-3 text-xs text-[#a98b94]">
                         {formatDate(letter.created_at)}
                       </p>
                     </div>
 
-                    <span
-                      className="mt-1 shrink-0 text-[#ac7c8c]"
-                      aria-hidden="true"
-                    >
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="19"
-                        height="19"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <path d="m9 18 6-6-6-6" />
-                      </svg>
-                    </span>
+                    <div className="mt-1 flex shrink-0 items-center gap-2">
+  {unreadLetterIds.has(letter.id) && (
+    <span
+      role="img"
+      aria-label="未読"
+      className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#d94c50]"
+    />
+  )}
+
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width="19"
+    height="19"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.5"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className="text-[#ac7c8c]"
+    aria-hidden="true"
+  >
+    <path d="m9 18 6-6-6-6" />
+  </svg>
+</div>
                   </div>
                 </Link>
               ))}

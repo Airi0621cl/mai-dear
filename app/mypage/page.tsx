@@ -8,6 +8,7 @@ import LetterAttachmentEditor, { type AttachmentEditorState } from "@/components
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { useMaiDearUnreadSummary } from "@/lib/use-mai-dear-unread-summary";
 type LetterCategory = {
   id: string;
   name: string;
@@ -42,6 +43,12 @@ export default function MyPage() {
   const savedText = useRef<TextDraft | null>(null);
   const [draftReady, setDraftReady] = useState(false);
   const [draftOwner, setDraftOwner] = useState("");
+  const unreadSummary = useMaiDearUnreadSummary(
+  draftOwner || null
+);
+
+const hasUnreadLetters =
+  (unreadSummary?.total_unread_letters ?? 0) > 0;
   const [draftStatus, setDraftStatus] = useState("");
   const [cloudReady, setCloudReady] = useState(false);
   const [cloudConflict, setCloudConflict] = useState<{ local: TextDraft; cloud: TextDraft } | null>(null);
@@ -349,9 +356,13 @@ window.location.replace("/mypage/letters");
           <Link
             href="/mypage/letters"
             onClick={(event) => { event.preventDefault(); void navigateSafely("/mypage/letters"); }}
-            aria-label="これまでのお手紙"
-            title="これまでのお手紙"
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-[#e4d3d8] text-[#956d7b] transition hover:bg-[#f8f1f0]"
+           aria-label={
+  hasUnreadLetters
+    ? "これまでのお手紙（未読あり）"
+    : "これまでのお手紙"
+}
+title="これまでのお手紙"
+className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[#e4d3d8] text-[#956d7b] transition hover:bg-[#f8f1f0]"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -368,6 +379,12 @@ window.location.replace("/mypage/letters");
               <circle cx="12" cy="8" r="4" />
               <path d="M4 21v-2a8 8 0 0 1 16 0v2" />
             </svg>
+            {hasUnreadLetters && (
+  <span
+    aria-hidden="true"
+    className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-[#d94c50] ring-2 ring-[#fffcfa]"
+  />
+)}
           </Link>
         </header>
         <div className="px-6 pb-12 pt-10 sm:px-10">

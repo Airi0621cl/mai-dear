@@ -1,10 +1,18 @@
-
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import {
+  useRouter,
+  useSearchParams,
+} from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { useMaiDearUnreadLetters } from "@/lib/use-mai-dear-unread-letters";
 
 const PAGE_SIZE = 20;
 
@@ -20,20 +28,40 @@ function AdminResolvedLettersContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const requestedPage = Number(searchParams.get("page") ?? "1");
+  const requestedPage = Number(
+    searchParams.get("page") ?? "1"
+  );
+
   const page =
-    Number.isSafeInteger(requestedPage) && requestedPage > 0
+    Number.isSafeInteger(requestedPage) &&
+    requestedPage > 0
       ? requestedPage
       : 1;
 
   const [loading, setLoading] = useState(true);
+  const [authorized, setAuthorized] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [letters, setLetters] = useState<Letter[]>([]);
   const [totalCount, setTotalCount] = useState(0);
+  const [userId, setUserId] = useState<string | null>(null);
+
+  const unreadLetters = useMaiDearUnreadLetters(
+    authorized ? userId : null
+  );
+
+  const unreadLetterIds = new Set(
+    (unreadLetters ?? [])
+      .filter((letter) => letter.letter_status === "resolved")
+      .map((letter) => letter.letter_id)
+  );
 
   const loadLetters = useCallback(async () => {
     setLoading(true);
+    setAuthorized(false);
+    setUserId(null);
     setErrorMessage("");
+    setLetters([]);
+    setTotalCount(0);
 
     try {
       const { data: userData, error: userError } =
@@ -53,6 +81,9 @@ function AdminResolvedLettersContent() {
         router.replace("/mypage");
         return;
       }
+
+      setUserId(userData.user.id);
+      setAuthorized(true);
 
       const from = (page - 1) * PAGE_SIZE;
       const to = from + PAGE_SIZE - 1;
@@ -81,6 +112,7 @@ function AdminResolvedLettersContent() {
         "アルバム一覧の取得に失敗しました:",
         error
       );
+
       setErrorMessage(
         "お手紙を読み込めませんでした。ページを再読み込みしてください。"
       );
@@ -99,12 +131,14 @@ function AdminResolvedLettersContent() {
   );
 
   const fromNumber =
-    totalCount === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+    letters.length === 0
+      ? 0
+      : (page - 1) * PAGE_SIZE + 1;
 
-  const toNumber = Math.min(
-    page * PAGE_SIZE,
-    totalCount
-  );
+  const toNumber =
+    letters.length === 0
+      ? 0
+      : Math.min(page * PAGE_SIZE, totalCount);
 
   function formatDate(value: string) {
     return new Intl.DateTimeFormat("ja-JP", {
@@ -115,7 +149,7 @@ function AdminResolvedLettersContent() {
     }).format(new Date(value));
   }
 
-  if (loading) {
+  if (loading || (!authorized && !errorMessage)) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#f8f1f0] text-sm text-[#997783]">
         お手紙のアルバムを準備しています...
@@ -123,32 +157,61 @@ function AdminResolvedLettersContent() {
     );
   }
 
+  if (!authorized) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#f8f1f0] px-4">
+        <div className="text-center text-sm text-[#997783]">
+          <p role="alert">{errorMessage}</p>
+
+          <button
+            type="button"
+            onClick={() => void loadLetters()}
+            className="mt-5 rounded-md border border-[#d4b7bf] px-5 py-2 text-sm text-[#956d7b] transition hover:bg-[#fffcfa]"
+          >
+            再読み込み
+          </button>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="min-h-screen bg-[#f8f1f0] px-4 py-8 text-[#755761] sm:py-14">
       <div className="mx-auto max-w-2xl overflow-hidden rounded-2xl border border-[#e8d8db] bg-[#fffcfa] shadow-sm">
+
         <header className="flex items-center justify-between border-b border-[#eedfe2] px-6 py-5 sm:px-10">
-          <Link
-            href="/admin"
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
             className="text-lg font-medium tracking-wider transition hover:opacity-70"
           >
             maidear
-          </Link>
+          </button>
 
-          <span className="text-xs tracking-widest text-[#b18b97]">
-            ADMIN
-          </span>
+          <Link
+            href="/admin"
+            className="inline-flex items-center gap-1 text-sm text-[#956d7b] transition hover:opacity-70"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+            郵便局にもどる
+          </Link>
         </header>
 
         <div className="px-6 pb-12 pt-10 sm:px-10">
-          <Link
-            href="/admin"
-            className="inline-flex items-center gap-2 text-sm text-[#956d7b] transition hover:opacity-70"
-          >
-            <span aria-hidden="true">←</span>
-            郵便局にもどる
-          </Link>
-
-          <div className="mt-9 text-center">
+          <div className="text-center">
             <p className="text-xs tracking-[0.2em] text-[#b18b97]">
               My Dear, My Idea.
             </p>
@@ -166,7 +229,10 @@ function AdminResolvedLettersContent() {
 
           {errorMessage ? (
             <section className="mt-10 rounded-lg border border-[#e8d8db] bg-white px-5 py-10 text-center">
-              <p role="alert" className="text-sm text-red-600">
+              <p
+                role="alert"
+                className="text-sm text-red-600"
+              >
                 {errorMessage}
               </p>
 
@@ -182,12 +248,15 @@ function AdminResolvedLettersContent() {
             <>
               <div className="mt-10 flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm font-medium">
-                  大切にしまったお手紙： {totalCount.toLocaleString("ja-JP")} 通
+                  大切にしまったお手紙：{" "}
+                  {totalCount.toLocaleString("ja-JP")} 通
                 </p>
 
                 <p className="text-xs text-[#997783]">
-                  {fromNumber.toLocaleString("ja-JP")}〜
-                  {toNumber.toLocaleString("ja-JP")}通目を表示
+                  {fromNumber.toLocaleString("ja-JP")}
+                  〜
+                  {toNumber.toLocaleString("ja-JP")}
+                  通目を表示
                 </p>
               </div>
 
@@ -208,12 +277,31 @@ function AdminResolvedLettersContent() {
                           {letter.title}
                         </h2>
 
-                        <span
-                          aria-hidden="true"
-                          className="shrink-0 text-[#ac7c8c]"
-                        >
-                          →
-                        </span>
+                        <div className="flex shrink-0 items-center gap-2">
+                          {unreadLetterIds.has(letter.id) && (
+                            <span
+                              role="img"
+                              aria-label="未読"
+                              className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#d94c50]"
+                            />
+                          )}
+
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="19"
+                            height="19"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className="text-[#ac7c8c]"
+                            aria-hidden="true"
+                          >
+                            <path d="m9 18 6-6-6-6" />
+                          </svg>
+                        </div>
                       </div>
 
                       <p className="mt-3 text-xs text-[#a98b94]">

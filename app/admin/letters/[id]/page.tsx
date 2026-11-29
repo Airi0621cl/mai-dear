@@ -1,4 +1,3 @@
-
 "use client";
 
 
@@ -11,7 +10,8 @@ import {
   useState,
 } from "react";
 
-import Link from "next/link";
+import { getUnreadEvents, markEventsRead, type UnreadEvent } from "@/lib/mai-dear-notifications";
+import { useMaiDearUnreadLetters } from "@/lib/use-mai-dear-unread-letters";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import LetterAttachmentEditor, { type AttachmentEditorState } from "@/components/LetterAttachmentEditor";
@@ -55,6 +55,13 @@ function AdminLetterDetailContent() {
   const letterId =
     typeof params.id === "string" ? params.id : "";
 
+  const [userId, setUserId] = useState<string | null>(null);
+  const [readSnapshot, setReadSnapshot] = useState<{userId: string; ids: string[]} | null>(null);
+  const [readError, setReadError] = useState("");
+  const [navigating, setNavigating] = useState(false);
+  const [navigationError, setNavigationError] = useState("");
+  const navigationGuard = useRef({ locked: false, operations: 0 });
+  const unreadLetters = useMaiDearUnreadLetters(userId);
   const [loading, setLoading] = useState(true);
   const [authorized, setAuthorized] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -92,6 +99,8 @@ function AdminLetterDetailContent() {
     setLoading(true);
     setAuthorized(false);
     setErrorMessage("");
+    setReadSnapshot(null);
+    setReadError("");
 
     try {
       if (!letterId) {
@@ -117,6 +126,14 @@ function AdminLetterDetailContent() {
       }
 
       setAuthorized(true);
+      setUserId(userData.user.id);
+      let events: UnreadEvent[] = [];
+      try {
+        events = await getUnreadEvents(letterId);
+      } catch (error) {
+        console.error("未読情報の取得に失敗しました:", error);
+        setReadError("未読情報を確認できませんでした。再読み込みしてください。");
+      }
 
       const { data: letterData, error: letterError } =
         await supabase
@@ -162,9 +179,11 @@ function AdminLetterDetailContent() {
         (messageResult.data ?? []) as LetterMessage[]
       );
 
+      let attachmentsLoaded = false;
       try {
         setAttachments(await fetchLetterAttachments({type: "sent", letterId}));
         setAttachmentError("");
+        attachmentsLoaded = true;
       } catch (error) {
         console.error(error);
         setAttachmentError("添付画像を読み込めませんでした。再読み込みしてください。");
@@ -188,6 +207,14 @@ function AdminLetterDetailContent() {
           ? nameResult.data.trim()
           : "利用者さん"
       );
+      if (attachmentsLoaded) {
+        const messageIds = new Set((messageResult.data ?? []).map(message => message.id));
+        setReadSnapshot({userId: userData.user.id, ids: events.filter(event =>
+          event.event_type === "letter_published" ||
+          (event.event_type === "letter_resolved" && letterData.status === "resolved") ||
+          (event.event_type === "user_reply" && event.message_id !== null && messageIds.has(event.message_id))
+        ).map(event => event.event_id)});
+      }
     } catch (error) {
       console.error(
         "お手紙詳細の読み込みに失敗しました:",
@@ -212,6 +239,29 @@ function AdminLetterDetailContent() {
       }
     } catch {}
   }, [loadPage, letterId]);
+
+  useEffect(() => {
+    if (loading || !authorized || errorMessage || !readSnapshot || !letter || letter.id !== letterId) return;
+    let active = true;
+    let running = false;
+    async function markVisible() {
+      if (!active || running || document.visibilityState !== "visible" || !readSnapshot) return;
+      running = true;
+      try {
+        const {data, error} = await supabase.auth.getUser();
+        if (error) throw error;
+        if (!active || data.user?.id !== readSnapshot.userId || document.visibilityState !== "visible") return;
+        await markEventsRead(letterId, readSnapshot.ids);
+        if (active) { setReadError(""); }
+      } catch (error) {
+        console.error("既読処理に失敗しました:", error);
+        if (active) setReadError("既読状態を更新できませんでした。再読み込みしてください。");
+      } finally { running = false; }
+    }
+    void markVisible();
+    document.addEventListener("visibilitychange", markVisible);
+    return () => { active = false; document.removeEventListener("visibilitychange", markVisible); };
+  }, [loading, authorized, errorMessage, readSnapshot, letter, letterId]);
 
   function saveDraft(body: string) {
     const task = saveChain.current.then(async () => {
@@ -249,6 +299,7 @@ function AdminLetterDetailContent() {
   }, [letterId]);
 
   function changeReply(body: string) {
+    if (navigationGuard.current.locked) return;
     latestBody.current = body;
     setReplyBody(body);
     setSendNotice("");
@@ -257,7 +308,7 @@ function AdminLetterDetailContent() {
     setDraftStatus("未保存の変更があります");
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
-      if (!sendingRef.current) void saveDraft(body).catch(() => undefined);
+      if (!navigationGuard.current.locked && !sendingRef.current) void saveDraft(body).catch(() => undefined);
     }, 800);
   }
 
@@ -269,7 +320,7 @@ function AdminLetterDetailContent() {
 
   async function handleSendReply(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!letter || letter.status !== "open" || deletingRef.current || !draftReady || blockedRef.current || sendingRef.current || !imageState.ready || imageState.busy || imageState.hasPendingJobs) return;
+    if (navigationGuard.current.locked || !letter || letter.status !== "open" || deletingRef.current || !draftReady || blockedRef.current || sendingRef.current || !imageState.ready || imageState.busy || imageState.hasPendingJobs) return;
     const body = latestBody.current;
     if (!body.trim() || body.length > 10000) return;
     sendingRef.current = true;
@@ -297,7 +348,7 @@ function AdminLetterDetailContent() {
   }
 
   async function handleDelete() {
-    if (!letter || !showDeleteConfirm || deletingRef.current || sendingRef.current || imageState.busy) return;
+    if (navigationGuard.current.locked || !letter || !showDeleteConfirm || deletingRef.current || sendingRef.current || imageState.busy) return;
 
     deletingRef.current = true;
     setDeleting(true);
@@ -348,7 +399,37 @@ function AdminLetterDetailContent() {
       ? "/admin/letters/resolved"
       : "/admin/letters/open";
 
-  if (loading || !authorized) {
+  const hasOtherUnread = (unreadLetters ?? []).some(item =>
+    item.letter_id !== letterId && item.letter_status === (letter?.status ?? "open")
+  );
+
+  async function navigateSafely(destination: "reload" | "list") {
+    const guard = navigationGuard.current;
+    if (guard.locked || sendingRef.current || deletingRef.current || guard.operations || imageState.busy || (letter?.status === "open" && draftReady && (!imageState.ready || imageState.hasPendingJobs))) {
+      setNavigationError("処理が終わるまでお待ちください。");
+      return;
+    }
+    guard.locked = true;
+    setNavigating(true);
+    setNavigationError("");
+    try {
+      if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+      await saveChain.current;
+      if (blockedRef.current) throw new Error("SAVE_BLOCKED");
+      if (letter?.status === "open" && (latestBody.current || draftRef.current) && latestBody.current !== draftRef.current?.body) {
+        await saveDraft(latestBody.current);
+      }
+      if (destination === "reload") window.location.reload();
+      else window.location.assign(backHref);
+    } catch (error) {
+      console.error(error);
+      setNavigationError("下書きの保存を確認できませんでした。文章をコピーして保管してください。");
+      guard.locked = false;
+      setNavigating(false);
+    }
+  }
+
+  if (loading || (!authorized && !errorMessage)) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#f8f1f0] text-sm text-[#997783]">
         お手紙を準備しています...
@@ -356,32 +437,27 @@ function AdminLetterDetailContent() {
     );
   }
 
+  if (!authorized) {
+    return <main className="flex min-h-screen items-center justify-center bg-[#f8f1f0] px-4 text-sm text-[#956d7b]"><div className="text-center"><p role="alert">{errorMessage}</p><button type="button" onClick={() => window.location.reload()} className="mt-5 rounded-md border border-[#d4b7bf] px-5 py-2">再読み込み</button></div></main>;
+  }
+
   return (
     <main className="min-h-screen bg-[#f8f1f0] px-4 py-8 text-[#755761] sm:py-14">
       <div className="mx-auto max-w-2xl overflow-hidden rounded-2xl border border-[#e8d8db] bg-[#fffcfa] shadow-sm">
         <header className="flex items-center justify-between border-b border-[#eedfe2] px-6 py-5 sm:px-10">
-          <Link
-            href="/admin"
-            className="text-lg font-medium tracking-wider transition hover:opacity-70"
-          >
+          <button type="button" disabled={navigating || sending || deleting} onClick={() => void navigateSafely("reload")} className="text-lg font-medium tracking-wider transition hover:opacity-70 disabled:opacity-50">
             maidear
-          </Link>
-
-          <span className="text-xs tracking-widest text-[#b18b97]">
-            ADMIN
-          </span>
+          </button>
+          <button type="button" disabled={navigating || sending || deleting} onClick={() => void navigateSafely("list")} className="relative inline-flex items-center gap-1 text-sm text-[#956d7b] transition hover:opacity-70 disabled:opacity-50">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+            お手紙一覧へ
+            {hasOtherUnread && <span role="img" aria-label="他に未読のお手紙あり" className="ml-1 h-2.5 w-2.5 shrink-0 rounded-full bg-[#d94c50]" />}
+          </button>
         </header>
-
         <div className="px-6 pb-12 pt-10 sm:px-10">
-          <Link
-            href={backHref}
-            className="inline-flex items-center gap-2 text-sm text-[#956d7b] transition hover:opacity-70"
-          >
-            <span aria-hidden="true">←</span>
-            お手紙一覧に戻る
-          </Link>
-
-          <div className="mt-9 text-center">
+          {navigationError && <p role="alert" className="mb-4 text-sm text-red-600">{navigationError}</p>}
+          {readError && <p role="alert" className="mb-4 text-xs text-[#956d7b]">{readError}</p>}
+          <div className="text-center">
             <p className="text-xs tracking-[0.2em] text-[#b18b97]">
               My Dear, My Idea.
             </p>
@@ -499,7 +575,7 @@ function AdminLetterDetailContent() {
                       onChange={(event) => changeReply(event.target.value)}
                       maxLength={10000}
                       rows={6}
-                      disabled={sending || !draftReady || draftBlocked || deleting}
+                      disabled={navigating || sending || !draftReady || draftBlocked || deleting}
                       placeholder="お返事をこちらに入力してください。"
                       className="w-full resize-y rounded-lg border border-[#e8d8db] bg-[#fffcfa] px-4 py-3 text-sm leading-7 text-[#755761] outline-none transition placeholder:text-[#b9a6ac] focus:border-[#cba7b2] disabled:opacity-60"
                     />
@@ -508,7 +584,8 @@ function AdminLetterDetailContent() {
                       letterId={letterId}
                       replyDraftId={replyDraftId}
                       mode="reply"
-                      disabled={!draftReady || draftBlocked || sending || deleting}
+                      navigationGuard={navigationGuard}
+                      disabled={navigating || !draftReady || draftBlocked || sending || deleting}
                       ensureDraft={ensureReplyDraft}
                       onStateChange={setImageState}
                     />
@@ -521,7 +598,7 @@ function AdminLetterDetailContent() {
 
                       <button
                         type="submit"
-                        disabled={sending || deleting || !replyBody.trim() || !draftReady || draftBlocked || !imageState.ready || imageState.busy || imageState.hasPendingJobs}
+                        disabled={navigating || sending || deleting || !replyBody.trim() || !draftReady || draftBlocked || !imageState.ready || imageState.busy || imageState.hasPendingJobs}
                         className="rounded-lg bg-[#ac7c8c] px-6 py-3 text-sm font-medium text-white transition hover:bg-[#956a79] disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {sending ? "送信中..." : "お返事を送信する"}
@@ -556,7 +633,7 @@ function AdminLetterDetailContent() {
                     setDeleteError("");
                     setShowDeleteConfirm(true);
                   }}
-                  disabled={sending || imageState.busy || deleting}
+                  disabled={navigating || sending || imageState.busy || deleting}
                   className="rounded-md px-3 py-2 text-xs text-[#a98b94] transition hover:bg-[#f8f1f0] hover:text-[#956d7b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ac7c8c]"
                 >
                   削除

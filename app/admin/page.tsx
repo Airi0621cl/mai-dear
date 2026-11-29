@@ -1,8 +1,9 @@
-
 "use client";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
+import { useMaiDearUnreadSummary } from "@/lib/use-mai-dear-unread-summary";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
@@ -17,6 +18,8 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [authorized, setAuthorized] = useState(false);
+  const [userId, setUserId] = useState<string | null>(null);
+  const unreadSummary = useMaiDearUnreadSummary(userId);
   const [counts, setCounts] = useState<LetterCounts>({
     open: 0,
     resolved: 0,
@@ -56,6 +59,7 @@ export default function AdminPage() {
           return;
         }
 
+        setUserId(userData.user.id);
         setAuthorized(true);
 
         const [openResult, resolvedResult] =
@@ -205,9 +209,6 @@ export default function AdminPage() {
             </button>
 
             <div className="flex items-center gap-3">
-              <span className="text-xs tracking-widest text-[#b18b97]">
-                ADMIN
-              </span>
 
               <button
                 type="button"
@@ -298,14 +299,20 @@ export default function AdminPage() {
         <div className="px-6 pb-14 pt-12 sm:px-10">
           <div className="text-center">
             <p className="text-xs tracking-[0.2em] text-[#b18b97]">
-              My Dear, My Idea.
+              Dear Postmaster,
             </p>
 
+            <Image src="/illustrations/post-office.png" alt="" width={320} height={190} className="mx-auto mt-6 h-auto w-40 sm:w-48" />
+
             <h1 className="mt-6 text-2xl font-medium tracking-wide sm:text-3xl">
-              マイディアのちいさな郵便局
+              マイディアの<br />ちいさな郵便局
             </h1>
 
             <div className="mx-auto mt-6 h-px w-20 bg-[#d4b7bf]" />
+            <p className="mt-6 text-sm leading-8 text-[#997783]">
+              今日もどこかのポストから、<br />
+              ひとつの想いが届くようです。
+            </p>
           </div>
 
           {errorMessage ? (
@@ -326,11 +333,14 @@ export default function AdminPage() {
                     event.preventDefault();
                   }
                 }}
-                className="group flex min-h-44 flex-col justify-between rounded-xl border border-[#e8d8db] bg-[#f8f1f0] p-4 transition hover:border-[#cba7b2] hover:bg-[#f5e9eb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ac7c8c] sm:p-6"
+                className="group relative flex min-h-44 flex-col justify-between rounded-xl border border-[#e8d8db] bg-[#f8f1f0] p-4 transition hover:border-[#cba7b2] hover:bg-[#f5e9eb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ac7c8c] sm:p-6"
               >
                 <h2 className="text-sm font-medium leading-6 text-[#956d7b]">
                   交換中
                 </h2>
+                {(unreadSummary?.open_unread_letters ?? 0) > 0 && !loggingOut && (
+                  <span role="img" aria-label="未読あり" className="absolute right-4 top-4 h-2.5 w-2.5 rounded-full bg-[#d94c50] sm:right-6 sm:top-6" />
+                )}
 
                 <div className="mt-6 flex items-baseline gap-1">
                   <span className="break-all text-3xl font-medium tabular-nums sm:text-4xl">
@@ -345,7 +355,7 @@ export default function AdminPage() {
                   aria-hidden="true"
                   className="mt-4 self-end text-xl text-[#ac7c8c] transition group-hover:translate-x-1"
                 >
-                  ↗
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6" /></svg>
                 </span>
               </Link>
 
@@ -356,11 +366,14 @@ export default function AdminPage() {
                     event.preventDefault();
                   }
                 }}
-                className="group flex min-h-44 flex-col justify-between rounded-xl border border-[#e8d8db] bg-[#f8f1f0] p-4 transition hover:border-[#cba7b2] hover:bg-[#f5e9eb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ac7c8c] sm:p-6"
+                className="group relative flex min-h-44 flex-col justify-between rounded-xl border border-[#e8d8db] bg-[#f8f1f0] p-4 transition hover:border-[#cba7b2] hover:bg-[#f5e9eb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ac7c8c] sm:p-6"
               >
                 <h2 className="text-sm font-medium leading-6 text-[#956d7b]">
                   アルバム
                 </h2>
+                {(unreadSummary?.resolved_unread_letters ?? 0) > 0 && !loggingOut && (
+                  <span role="img" aria-label="未読あり" className="absolute right-4 top-4 h-2.5 w-2.5 rounded-full bg-[#d94c50] sm:right-6 sm:top-6" />
+                )}
 
                 <div className="mt-6 flex items-baseline gap-1">
                   <span className="break-all text-3xl font-medium tabular-nums sm:text-4xl">
@@ -375,7 +388,7 @@ export default function AdminPage() {
                   aria-hidden="true"
                   className="mt-4 self-end text-xl text-[#ac7c8c] transition group-hover:translate-x-1"
                 >
-                  ↗
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6" /></svg>
                 </span>
               </Link>
             </section>
@@ -384,11 +397,11 @@ export default function AdminPage() {
           {!errorMessage && (
             <div className="mt-8 border-t border-[#eedfe2] pt-7 text-center">
               <p className="text-sm text-[#997783]">
-                これまでに届いたお手紙：
-                <span className="ml-2 text-xl font-medium tabular-nums text-[#755761]">
+                これまでに届いたお手紙
+                <span className="mt-2 block text-3xl font-medium tabular-nums text-[#755761]">
                   {(counts.open + counts.resolved).toLocaleString("ja-JP")}
-                </span>
                 <span className="ml-1 text-xs">通</span>
+                </span>
               </p>
             </div>
           )}

@@ -1,4 +1,3 @@
-
 "use client";
 
 import {
@@ -13,6 +12,7 @@ import {
   useSearchParams,
 } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { useMaiDearUnreadLetters } from "@/lib/use-mai-dear-unread-letters";
 
 const PAGE_SIZE = 20;
 
@@ -51,6 +51,17 @@ function AdminOpenLettersContent() {
   const [errorMessage, setErrorMessage] = useState("");
   const [letters, setLetters] = useState<Letter[]>([]);
   const [totalCount, setTotalCount] = useState(0);
+  const [userId, setUserId] = useState<string | null>(null);
+
+  const unreadLetters = useMaiDearUnreadLetters(
+    authorized ? userId : null
+  );
+
+  const unreadLetterIds = new Set(
+    (unreadLetters ?? [])
+      .filter((letter) => letter.letter_status === "open")
+      .map((letter) => letter.letter_id)
+  );
 
   const loadLetters = useCallback(async () => {
     setLoading(true);
@@ -82,6 +93,7 @@ function AdminOpenLettersContent() {
         return;
       }
 
+      setUserId(userData.user.id);
       setAuthorized(true);
 
       const from = (page - 1) * PAGE_SIZE;
@@ -156,29 +168,40 @@ function AdminOpenLettersContent() {
   return (
     <main className="min-h-screen bg-[#f8f1f0] px-4 py-8 text-[#755761] sm:py-14">
       <div className="mx-auto max-w-2xl overflow-hidden rounded-2xl border border-[#e8d8db] bg-[#fffcfa] shadow-sm">
+
         <header className="flex items-center justify-between border-b border-[#eedfe2] px-6 py-5 sm:px-10">
-          <Link
-            href="/admin"
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
             className="text-lg font-medium tracking-wider transition hover:opacity-70"
           >
             maidear
-          </Link>
+          </button>
 
-          <span className="text-xs tracking-widest text-[#b18b97]">
-            ADMIN
-          </span>
+          <Link
+            href="/admin"
+            className="inline-flex items-center gap-1 text-sm text-[#956d7b] transition hover:opacity-70"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+            郵便局にもどる
+          </Link>
         </header>
 
         <div className="px-6 pb-12 pt-10 sm:px-10">
-          <Link
-            href="/admin"
-            className="inline-flex items-center gap-2 text-sm text-[#956d7b] transition hover:opacity-70"
-          >
-            <span aria-hidden="true">←</span>
-            郵便局にもどる
-          </Link>
-
-          <div className="mt-9 text-center">
+          <div className="text-center">
             <p className="text-xs tracking-[0.2em] text-[#b18b97]">
               My Dear, My Idea.
             </p>
@@ -245,12 +268,31 @@ function AdminOpenLettersContent() {
                           {letter.title}
                         </h2>
 
-                        <span
-                          aria-hidden="true"
-                          className="shrink-0 text-[#ac7c8c]"
-                        >
-                          →
-                        </span>
+                        <div className="flex shrink-0 items-center gap-2">
+                          {unreadLetterIds.has(letter.id) && (
+                            <span
+                              role="img"
+                              aria-label="未読"
+                              className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#d94c50]"
+                            />
+                          )}
+
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="19"
+                            height="19"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className="text-[#ac7c8c]"
+                            aria-hidden="true"
+                          >
+                            <path d="m9 18 6-6-6-6" />
+                          </svg>
+                        </div>
                       </div>
 
                       <p className="mt-3 text-xs text-[#a98b94]">
