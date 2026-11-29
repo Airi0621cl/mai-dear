@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { syncBadge } from "@/lib/mai-dear-badge";
 
 export type NotificationEventType =
   | "letter_published"
@@ -94,5 +95,6 @@ export async function markEventsRead(
 
   if (error) throw error;
 
+  void syncBadge();
   return Number(data);
 }

@@ -313,3 +313,13 @@ export async function clearActivePushRegistration():
     undefined
   );
 }
+
+export async function saveBadgeSnapshot(
+  registration: ActivePushRegistration,
+  badgeSnapshotAt: number
+): Promise<void> {
+  await writeDeviceValue("badge-snapshot", {
+    ...registration,
+    badgeSnapshotAt,
+  });
+}

@@ -1,4 +1,4 @@
-const SW_VERSION = "maidear-v2";
+const SW_VERSION = "maidear-v4";
 
 const DB_NAME = "maidear-push";
 const DB_VERSION = 1;
@@ -131,6 +131,80 @@ function getNotificationPath(payload) {
   }
 }
 
+// Shared with the foreground badge updater (STEP 7-5).
+const BADGE_LOCK = "maidear-push-operation";
+const BADGE_STATE_KEY = "badge-snapshot";
+let badgeQueue = Promise.resolve();
+
+function badgeState(value) {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(STORE_NAME)) {
+        request.result.createObjectStore(STORE_NAME);
+      }
+    };
+    request.onerror = () => reject(new Error("BADGE_DB_OPEN"));
+    request.onblocked = () => reject(new Error("BADGE_DB_BLOCKED"));
+    request.onsuccess = () => {
+      const db = request.result;
+      try {
+        const tx = db.transaction(STORE_NAME, value === undefined ? "readonly" : "readwrite");
+        const store = tx.objectStore(STORE_NAME);
+        const operation = value === undefined
+          ? store.get(BADGE_STATE_KEY)
+          : store.put(value, BADGE_STATE_KEY);
+        tx.oncomplete = () => { db.close(); resolve(operation.result); };
+        tx.onabort = () => { db.close(); reject(new Error("BADGE_DB_ABORT")); };
+      } catch (error) { db.close(); reject(error); }
+    };
+  });
+}
+
+async function applyPushBadge(payload) {
+  const count = payload.unreadLetterCount;
+  const at = payload.badgeSnapshotAt;
+  if (!Number.isSafeInteger(count) || count < 0 ||
+      !Number.isSafeInteger(at) || at <= 0) return;
+  if (typeof self.navigator.setAppBadge !== "function" ||
+      typeof self.navigator.clearAppBadge !== "function") return;
+
+  async function update() {
+    const active = await getActivePushRegistration();
+    if (!matchesRegistration(payload, active)) return;
+    const previous = await badgeState();
+    if (matchesRegistration(payload, previous) &&
+        previous.badgeSnapshotAt >= at) return;
+    if (!matchesRegistration(payload, await getActivePushRegistration())) return;
+    if (count === 0) await self.navigator.clearAppBadge();
+    else await self.navigator.setAppBadge(count);
+    const latest = await getActivePushRegistration();
+    if (!matchesRegistration(payload, latest)) {
+      // Do not erase a new account's badge.
+      if (!latest) await self.navigator.clearAppBadge();
+      return;
+    }
+    await badgeState({
+      userId: payload.userId,
+      subscriptionId: payload.subscriptionId,
+      registrationVersion: payload.registrationVersion,
+      badgeSnapshotAt: at,
+    });
+  }
+
+  try {
+    if (self.navigator.locks?.request) {
+      await self.navigator.locks.request(BADGE_LOCK, update);
+    } else {
+      const task = badgeQueue.then(update);
+      badgeQueue = task.catch(() => {});
+      await task;
+    }
+  } catch {
+    // Badge failures must not prevent notification delivery.
+  }
+}
+
 async function handlePush(event) {
   let payload;
 
@@ -177,6 +251,8 @@ async function handlePush(event) {
       },
     }
   );
+
+  await applyPushBadge(payload);
 
   // 表示処理中にログアウトなどが発生して
   // いないか、もう一度確認する

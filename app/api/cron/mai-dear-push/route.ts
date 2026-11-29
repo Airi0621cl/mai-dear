@@ -63,6 +63,40 @@ function classifyError(error: unknown): { outcome: Outcome; status: number | nul
     status === 408 || status === 429 || (status !== null && status >= 500) || status === null ? "retry" : "failed";
   return { outcome, status, retryAfter };
 }
+async function getPushBadgeSnapshot(
+  recipientUserId: string
+): Promise<{
+  unreadLetterCount: number;
+  badgeSnapshotAt: number;
+} | null> {
+  const badgeSnapshotAt = Date.now();
+
+  try {
+    const { data, error } = await supabaseAdmin.rpc(
+      "get_mai_dear_push_unread_count",
+      {
+        p_recipient_user_id: recipientUserId,
+      }
+    );
+
+    if (error || data === null || data === undefined) {
+      return null;
+    }
+
+    const count = Number(data);
+
+    if (!Number.isSafeInteger(count) || count < 0) {
+      return null;
+    }
+
+    return {
+      unreadLetterCount: count,
+      badgeSnapshotAt,
+    };
+  } catch {
+    return null;
+  }
+}
 
 async function finish(claim: Claim, outcome: Outcome, status: number | null = null, retryAfter: number | null = null): Promise<boolean> {
   const { data, error } = await supabaseAdmin.rpc("finish_mai_dear_push_delivery", {
@@ -106,15 +140,45 @@ export async function GET(request: NextRequest) {
           outcome = "retry";
         } else {
           try {
-            const response = await sendNotification({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth_secret } }, JSON.stringify({
-              userId: d.recipient_user_id, subscriptionId: d.subscription_id,
-              registrationVersion: d.registration_version, eventType: d.event_type, letterId: d.letter_id,
-            }), { TTL: 300, urgency: "high", timeout: PUSH_TIMEOUT_MS });
-            outcome = "sent";
-            status = response.statusCode;
-          } catch (error) {
-            ({ outcome, status, retryAfter } = classifyError(error));
-          }
+  const badgeSnapshot = await getPushBadgeSnapshot(
+    d.recipient_user_id
+  );
+
+  if (
+    Date.now() - startedAt >=
+    TIME_BUDGET_MS - PUSH_TIMEOUT_MS
+  ) {
+    outcome = "retry";
+  } else {
+    const response = await sendNotification(
+      {
+        endpoint: d.endpoint,
+        keys: {
+          p256dh: d.p256dh,
+          auth: d.auth_secret,
+        },
+      },
+      JSON.stringify({
+        userId: d.recipient_user_id,
+        subscriptionId: d.subscription_id,
+        registrationVersion: d.registration_version,
+        eventType: d.event_type,
+        letterId: d.letter_id,
+        ...(badgeSnapshot ?? {}),
+      }),
+      {
+        TTL: 300,
+        urgency: "high",
+        timeout: PUSH_TIMEOUT_MS,
+      }
+    );
+
+    outcome = "sent";
+    status = response.statusCode;
+  }
+} catch (error) {
+  ({ outcome, status, retryAfter } = classifyError(error));
+}
         }
       }
       // Never retry the external send in this invocation if recording its result fails.

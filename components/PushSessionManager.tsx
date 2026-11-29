@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { syncBadge } from "@/lib/mai-dear-badge";
 import { supabase } from "@/lib/supabase";
 
 import {
@@ -151,6 +152,17 @@ export default function PushSessionManager() {
       }
     );
 
+    let badgeRefreshing = false;
+    function refreshBadge() {
+      if (!active || !currentUserId || badgeRefreshing || document.visibilityState !== "visible") return;
+      badgeRefreshing = true;
+      void syncBadge(currentUserId).finally(() => { badgeRefreshing = false; });
+    }
+    const badgeTimer = window.setInterval(refreshBadge, 30000);
+    document.addEventListener("visibilitychange", refreshBadge);
+    window.addEventListener("focus", refreshBadge);
+    window.addEventListener("pageshow", refreshBadge);
+
     function handleControllerChange() {
       scheduleSynchronization();
     }
@@ -179,6 +191,10 @@ export default function PushSessionManager() {
         clearTimeout(timer);
       }
 
+      window.clearInterval(badgeTimer);
+      document.removeEventListener("visibilitychange", refreshBadge);
+      window.removeEventListener("focus", refreshBadge);
+      window.removeEventListener("pageshow", refreshBadge);
       subscription.unsubscribe();
 
       if ("serviceWorker" in navigator) {

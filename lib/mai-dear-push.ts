@@ -1,3 +1,4 @@
+import { syncBadgeLocked } from "@/lib/mai-dear-badge";
 import { supabase } from "@/lib/supabase";
 
 import {
@@ -321,6 +322,7 @@ export async function enablePushNotifications():
       await assertCurrentUser(userId);
 
       await savePushPreference(userId, true);
+      await syncBadgeLocked(userId);
     } catch (error) {
       await clearActivePushRegistration();
 
@@ -473,6 +475,7 @@ export async function restorePushNotifications(
       Notification.permission !== "granted"
     ) {
       await clearActivePushRegistration();
+      try { await clearPushIndicators(); } catch {}
       return;
     }
 
@@ -491,6 +494,7 @@ export async function restorePushNotifications(
 
     if (!deviceToken || !subscription) {
       await clearActivePushRegistration();
+      try { await clearPushIndicators(); } catch {}
       return;
     }
 
@@ -506,7 +510,10 @@ export async function restorePushNotifications(
       const binding = Array.isArray(data) ? data[0] : null;
       if (active?.userId === expectedUserId &&
           binding?.subscription_id === active.subscriptionId &&
-          binding?.registration_version === active.registrationVersion) return;
+          binding?.registration_version === active.registrationVersion) {
+        await syncBadgeLocked(expectedUserId);
+        return;
+      }
       await clearActivePushRegistration();
       await registerPushSubscription(
         expectedUserId,
@@ -515,6 +522,7 @@ export async function restorePushNotifications(
       );
 
       await assertCurrentUser(expectedUserId);
+      await syncBadgeLocked(expectedUserId);
     } catch (error) {
       await clearActivePushRegistration();
       throw error;
