@@ -1,10 +1,14 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import {
+  stopPushForLogout,
+  recoverPushAfterFailedLogout,
+} from "@/lib/mai-dear-push";
 import { useMaiDearUnreadLetters } from "@/lib/use-mai-dear-unread-letters";
 import Image from "next/image";
 
@@ -32,6 +36,7 @@ const unreadLetterIds = new Set(
   const [loadError, setLoadError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
 const [loggingOut, setLoggingOut] = useState(false);
+const logoutInProgress = useRef(false);
 const [logoutError, setLogoutError] = useState("");
 
   const [activeTab, setActiveTab] = useState<
@@ -103,25 +108,47 @@ setUserId(userData.user.id);
     (letter) => letter.status === "resolved"
   ).length;
 async function handleLogout() {
-  if (loggingOut) return;
+    if (logoutInProgress.current || !userId) return;
 
-  setLoggingOut(true);
-  setLogoutError("");
+    const expectedUserId = userId;
+    logoutInProgress.current = true;
+    setLoggingOut(true);
+    setLogoutError("");
 
-  try {
-    const { error } = await supabase.auth.signOut({
-      scope: "local",
-    });
+    try {
+      const { data, error: userError } = await supabase.auth.getUser();
+      if (userError) throw userError;
+      if (data.user?.id !== expectedUserId) {
+        window.location.replace("/login");
+        return;
+      }
 
-    if (error) throw error;
+      await stopPushForLogout(expectedUserId);
 
-    window.location.replace("/");
-  } catch (error) {
-    console.error("ログアウトに失敗しました:", error);
-    setLogoutError("ログアウトできませんでした。");
-    setLoggingOut(false);
+      window.location.replace("/");
+    } catch (error) {
+      console.error("ログアウトに失敗しました:", error);
+
+      const result = await recoverPushAfterFailedLogout(expectedUserId);
+      if (result === "signed-out") {
+        window.location.replace("/");
+        return;
+      }
+      if (result === "account-changed") {
+        window.location.replace("/login");
+        return;
+      }
+
+      setLogoutError(
+        result === "restored"
+          ? "ログアウトに失敗しました。もう一度お試しください。"
+          : "ログアウトまたは通知設定を確認できませんでした。通信状況をご確認のうえ、もう一度お試しください。"
+      );
+      logoutInProgress.current = false;
+      setLoggingOut(false);
+    }
   }
-}
+
   function formatDate(value: string) {
     return new Intl.DateTimeFormat("ja-JP", {
       timeZone: "Asia/Tokyo",
@@ -156,6 +183,7 @@ async function handleLogout() {
   <div className="flex items-center gap-2 sm:gap-3">
     <Link
       href="/mypage"
+          onClick={(event) => { if (logoutInProgress.current) event.preventDefault(); }}
       className="flex items-center gap-1 whitespace-nowrap text-sm text-[#956d7b] transition hover:opacity-70"
     >
       <svg
@@ -216,6 +244,7 @@ async function handleLogout() {
       >
         <Link
           href="/mypage/settings"
+          onClick={(event) => { if (logoutInProgress.current) event.preventDefault(); }}
           className="block px-4 py-3 text-sm text-[#755761] transition hover:bg-[#f8f1f0]"
         >
           お届けの設定
@@ -324,6 +353,7 @@ async function handleLogout() {
                 <Link
                   key={letter.id}
                   href={`/mypage/letters/${letter.id}`}
+          onClick={(event) => { if (logoutInProgress.current) event.preventDefault(); }}
                   className="block rounded-lg border border-[#e8d8db] bg-white px-5 py-5 shadow-sm transition hover:border-[#d4b7bf] hover:bg-[#fffcfa] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ac7c8c]"
                 >
                   <div className="flex items-start justify-between gap-4">
@@ -434,6 +464,7 @@ async function handleLogout() {
               {letters.length === 0 && (
                 <Link
                   href="/mypage"
+          onClick={(event) => { if (logoutInProgress.current) event.preventDefault(); }}
                   className="mt-7 inline-block rounded-md bg-[#ac7c8c] px-6 py-3 text-sm font-medium text-white transition hover:bg-[#956a79]"
                 >
                   新しいお手紙を書く

@@ -6,6 +6,10 @@ import Image from "next/image";
 import { useMaiDearUnreadSummary } from "@/lib/use-mai-dear-unread-summary";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import {
+  stopPushForLogout,
+  recoverPushAfterFailedLogout,
+} from "@/lib/mai-dear-push";
 
 type LetterCounts = {
   open: number;
@@ -140,27 +144,42 @@ export default function AdminPage() {
   }, [menuOpen]);
 
   async function handleLogout() {
-    if (logoutInProgress.current) return;
+    if (logoutInProgress.current || !userId) return;
 
+    const expectedUserId = userId;
     logoutInProgress.current = true;
     setLoggingOut(true);
     setLogoutError("");
 
     try {
-      const { error } = await supabase.auth.signOut({
-        scope: "local",
-      });
+      const { data, error: userError } = await supabase.auth.getUser();
+      if (userError) throw userError;
+      if (data.user?.id !== expectedUserId) {
+        window.location.replace("/login");
+        return;
+      }
 
-      if (error) throw error;
+      await stopPushForLogout(expectedUserId);
 
       window.location.replace("/");
     } catch (error) {
       console.error("ログアウトに失敗しました:", error);
 
-      setLogoutError(
-        "ログアウトできませんでした。もう一度お試しください。"
-      );
+      const result = await recoverPushAfterFailedLogout(expectedUserId);
+      if (result === "signed-out") {
+        window.location.replace("/");
+        return;
+      }
+      if (result === "account-changed") {
+        window.location.replace("/login");
+        return;
+      }
 
+      setLogoutError(
+        result === "restored"
+          ? "ログアウトに失敗しました。もう一度お試しください。"
+          : "ログアウトまたは通知設定を確認できませんでした。通信状況をご確認のうえ、もう一度お試しください。"
+      );
       logoutInProgress.current = false;
       setLoggingOut(false);
     }

@@ -1,0 +1,199 @@
+"use client";
+
+import { useEffect } from "react";
+import { supabase } from "@/lib/supabase";
+
+import {
+  restorePushNotifications,
+  resetPushLogoutState,
+} from "@/lib/mai-dear-push";
+
+import {
+  getActivePushRegistration,
+  clearActivePushRegistration,
+} from "@/lib/mai-dear-push-device";
+
+import {
+  withPushLock,
+} from "@/lib/mai-dear-push-lock";
+
+export default function PushSessionManager() {
+  useEffect(() => {
+    let active = true;
+    let initialized = false;
+    let currentUserId: string | null = null;
+    let revision = 0;
+
+    let timer: ReturnType<typeof setTimeout> | null =
+      null;
+
+    async function synchronize(
+      expectedRevision: number,
+      expectedUserId: string | null
+    ) {
+      if (
+        !active ||
+        expectedRevision !== revision
+      ) {
+        return;
+      }
+
+      try {
+        if (!("indexedDB" in window)) {
+          return;
+        }
+
+        await withPushLock(async () => {
+          if (
+            !active ||
+            expectedRevision !== revision
+          ) {
+            return;
+          }
+
+          const registration =
+            await getActivePushRegistration();
+
+          if (
+            !expectedUserId ||
+            (
+              registration &&
+              registration.userId !== expectedUserId
+            )
+          ) {
+            await clearActivePushRegistration();
+
+            if ("serviceWorker" in navigator) {
+              const worker =
+                await navigator.serviceWorker
+                  .getRegistration("/");
+
+              if (worker) {
+                const notifications =
+                  await worker.getNotifications();
+
+                for (const notification of notifications) {
+                  notification.close();
+                }
+              }
+            }
+
+            if (
+              "clearAppBadge" in navigator &&
+              typeof navigator.clearAppBadge === "function"
+            ) {
+              await navigator.clearAppBadge();
+            }
+          }
+        });
+
+        if (
+          !active ||
+          expectedRevision !== revision ||
+          !expectedUserId
+        ) {
+          return;
+        }
+
+        await restorePushNotifications(
+          expectedUserId
+        );
+      } catch {
+        console.error(
+          "通知設定の同期に失敗しました。"
+        );
+      }
+    }
+
+    function scheduleSynchronization() {
+      if (!active || !initialized) return;
+
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
+
+      const expectedRevision = revision;
+      const expectedUserId = currentUserId;
+
+      timer = setTimeout(() => {
+        timer = null;
+
+        void synchronize(
+          expectedRevision,
+          expectedUserId
+        );
+      }, 0);
+    }
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        if (!active) return;
+
+        const nextUserId =
+          session?.user.id ?? null;
+
+        if (
+          initialized &&
+          currentUserId === nextUserId
+        ) {
+          return;
+        }
+
+        initialized = true;
+        currentUserId = nextUserId;
+        revision += 1;
+
+        resetPushLogoutState();
+
+        scheduleSynchronization();
+      }
+    );
+
+    function handleControllerChange() {
+      scheduleSynchronization();
+    }
+
+    function handleOnline() {
+      scheduleSynchronization();
+    }
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener(
+        "controllerchange",
+        handleControllerChange
+      );
+    }
+
+    window.addEventListener(
+      "online",
+      handleOnline
+    );
+
+    return () => {
+      active = false;
+      revision += 1;
+
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
+
+      subscription.unsubscribe();
+
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.removeEventListener(
+          "controllerchange",
+          handleControllerChange
+        );
+      }
+
+      window.removeEventListener(
+        "online",
+        handleOnline
+      );
+    };
+  }, []);
+
+  return null;
+}
