@@ -575,3 +575,114 @@ export async function recoverPushAfterFailedLogout(
     return "unconfirmed";
   }
 }
+// 一時的な通知設定の診断用
+export async function diagnosePushStatus(): Promise<string> {
+  const results: string[] = [];
+
+  try {
+    return await withPushLock(async () => {
+      results.push(
+        `対応環境: ${isPushSupported()}`
+      );
+
+      if (!isPushSupported()) {
+        return results.join("\n");
+      }
+
+      results.push(
+        `VAPID設定: ${!!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY}`
+      );
+
+      results.push(
+        `ログアウト処理中: ${logoutInProgress}`
+      );
+
+      results.push(
+        `通知許可: ${Notification.permission}`
+      );
+
+      const userId = await requireUser();
+
+      results.push("ログイン確認: OK");
+
+      const registration = await getRegistration();
+
+      results.push("Service Worker: OK");
+
+      const subscription =
+        await registration.pushManager.getSubscription();
+
+      const deviceToken =
+        await getExistingDeviceToken();
+
+      const active =
+        await getActivePushRegistration();
+
+      const preference =
+        await getPushPreference(userId);
+
+      results.push(
+        `購読情報: ${!!subscription}`
+      );
+
+      results.push(
+        `端末トークン: ${!!deviceToken}`
+      );
+
+      results.push(
+        `有効な登録情報: ${!!active}`
+      );
+
+      results.push(
+        `ユーザー一致: ${active?.userId === userId}`
+      );
+
+      results.push(
+        `通知希望設定: ${preference}`
+      );
+
+      if (subscription && deviceToken) {
+        const { data, error } = await supabase.rpc(
+          "get_mai_dear_push_device_binding",
+          {
+            p_expected_user_id: userId,
+            p_endpoint: subscription.endpoint,
+            p_device_token: deviceToken,
+          }
+        );
+
+        results.push(
+          `RPCエラー: ${error ? error.code ?? "あり" : "なし"}`
+        );
+
+        const binding =
+          Array.isArray(data) ? data[0] : null;
+
+        results.push(
+          `サーバー登録情報: ${!!binding}`
+        );
+
+        results.push(
+          `登録ID一致: ${
+            !!binding &&
+            !!active &&
+            binding.subscription_id === active.subscriptionId
+          }`
+        );
+
+        results.push(
+          `バージョン一致: ${
+            !!binding &&
+            !!active &&
+            binding.registration_version === active.registrationVersion
+          }`
+        );
+      }
+
+      return results.join("\n");
+    });
+  } catch {
+    results.push("診断途中でエラーが発生");
+    return results.join("\n");
+  }
+}
