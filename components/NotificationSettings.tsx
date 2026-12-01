@@ -97,6 +97,10 @@ export default function NotificationSettings({
       "online",
       refreshStatus
     );
+    window.addEventListener(
+  "maidear:push-status-changed",
+  refreshStatus
+);
 
     document.addEventListener(
       "visibilitychange",
@@ -116,6 +120,10 @@ export default function NotificationSettings({
         "online",
         refreshStatus
       );
+      window.removeEventListener(
+  "maidear:push-status-changed",
+  refreshStatus
+);
 
       document.removeEventListener(
         "visibilitychange",

@@ -17,12 +17,38 @@ import {
 import {
   withPushLock,
 } from "@/lib/mai-dear-push-lock";
+function getSessionId(
+  accessToken: string | undefined
+): string | null {
+  if (!accessToken) return null;
 
+  try {
+    const payload = accessToken.split(".")[1];
+
+    const normalized = payload
+      .replace(/-/g, "+")
+      .replace(/_/g, "/");
+
+    const padded = normalized.padEnd(
+      Math.ceil(normalized.length / 4) * 4,
+      "="
+    );
+
+    const claims = JSON.parse(atob(padded));
+
+    return typeof claims.session_id === "string"
+      ? claims.session_id
+      : null;
+  } catch {
+    return null;
+  }
+}
 export default function PushSessionManager() {
   useEffect(() => {
     let active = true;
     let initialized = false;
     let currentUserId: string | null = null;
+    let currentSessionId: string | null = null;
     let revision = 0;
 
     let timer: ReturnType<typeof setTimeout> | null =
@@ -97,8 +123,17 @@ export default function PushSessionManager() {
         }
 
         await restorePushNotifications(
-          expectedUserId
-        );
+  expectedUserId
+);
+
+if (
+  active &&
+  expectedRevision === revision
+) {
+  window.dispatchEvent(
+    new Event("maidear:push-status-changed")
+  );
+}
       } catch {
         console.error(
           "通知設定の同期に失敗しました。"
@@ -133,18 +168,23 @@ export default function PushSessionManager() {
         if (!active) return;
 
         const nextUserId =
-          session?.user.id ?? null;
+  session?.user.id ?? null;
 
-        if (
-          initialized &&
-          currentUserId === nextUserId
-        ) {
-          return;
-        }
+const nextSessionId =
+  getSessionId(session?.access_token);
 
-        initialized = true;
-        currentUserId = nextUserId;
-        revision += 1;
+if (
+  initialized &&
+  currentUserId === nextUserId &&
+  currentSessionId === nextSessionId
+) {
+  return;
+}
+
+initialized = true;
+currentUserId = nextUserId;
+currentSessionId = nextSessionId;
+revision += 1;
 
         resetPushLogoutState();
 
@@ -204,7 +244,7 @@ export default function PushSessionManager() {
         );
       }
 
-      window.removeEventListener(
+            window.removeEventListener(
         "online",
         handleOnline
       );
