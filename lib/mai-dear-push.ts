@@ -677,6 +677,52 @@ export async function diagnosePushStatus(): Promise<string> {
             binding.registration_version === active.registrationVersion
           }`
         );
+        // サーバー登録情報の詳細診断
+if (active) {
+  const { data: detail, error: detailError } =
+    await supabase.rpc(
+      "diagnose_mai_dear_push_binding",
+      {
+        p_subscription_id: active.subscriptionId,
+        p_endpoint: subscription.endpoint,
+        p_device_token: deviceToken,
+      }
+    );
+
+  results.push("----- 詳細診断 -----");
+
+  if (detailError) {
+    results.push(
+      `詳細診断エラー: ${detailError.code ?? "あり"}`
+    );
+  } else {
+    const row = Array.isArray(detail)
+      ? detail[0]
+      : null;
+
+    results.push(
+      `登録の存在: ${!!row?.registration_exists}`
+    );
+
+    if (row) {
+      results.push(
+        `購読先一致: ${row.endpoint_matches}`
+      );
+
+      results.push(
+        `トークン一致: ${row.token_matches}`
+      );
+
+      results.push(
+        `セッション一致: ${row.session_matches}`
+      );
+
+      results.push(
+        `サーバー側有効: ${row.enabled}`
+      );
+    }
+  }
+}
       }
 
       return results.join("\n");
