@@ -15,7 +15,6 @@ import {
   getPushStatus,
   enablePushNotifications,
   disablePushNotifications,
-  diagnosePushStatus,
   type PushStatus,
 } from "@/lib/mai-dear-push";
 
@@ -46,8 +45,6 @@ export default function NotificationSettings({
 
   const [errorMessage, setErrorMessage] =
     useState("");
-    const [diagnostic, setDiagnostic] =
-  useState("");
 
   const mounted = useRef(false);
   const operationInProgress = useRef(false);
@@ -256,27 +253,7 @@ export default function NotificationSettings({
           </button>
         )}
       </div>
-      {/* 一時的な通知診断用 */}
-<div className="mt-5 border-t pt-4">
-  <button
-    type="button"
-    disabled={busy}
-    onClick={async () => {
-      setDiagnostic("確認中...");
-      const result = await diagnosePushStatus();
-      setDiagnostic(result);
-    }}
-    className="text-xs underline"
-  >
-    通知設定を診断する
-  </button>
-
-  {diagnostic && (
-    <pre className="mt-3 whitespace-pre-wrap break-all text-xs">
-      {diagnostic}
-    </pre>
-  )}
-</div>
+     
     </section>
   );
 }
